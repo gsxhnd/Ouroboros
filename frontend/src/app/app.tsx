@@ -1,26 +1,26 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 
-import { AppShell } from "@/app/shell/app-shell"
-import { TokenGate } from "@/app/shell/token-gate"
-import { TrayPanel } from "@/features/tray/tray-panel"
+import { AppShell } from "@/layouts/app-shell"
+import { TokenGate } from "@/layouts/token-gate"
+import { TrayPanel } from "@/pages/tray/tray-panel"
 import {
   ConnectionSection,
   RuntimeSection,
   ShortcutsSection,
-} from "@/features/settings/sections"
-import { BinarySection } from "@/features/settings/binary-section"
+} from "@/pages/settings/sections"
+import { BinarySection } from "@/pages/settings/binary-section"
 import { isTrayView } from "@/lib/platform"
-import { ApiPlaygroundPage } from "@/features/api-playground/api-playground-page"
-import { FilesPage } from "@/features/files/files-page"
-import { MountsPage } from "@/features/mounts/mounts-page"
-import { OverviewPage } from "@/features/overview/overview-page"
-import { SettingsPage } from "@/features/settings/settings-page"
-import { StoragesPage } from "@/features/storages/storages-page"
-import { SyncPage } from "@/features/sync/sync-page"
-import { TaskDetailPage } from "@/features/sync/task-detail-page"
+import { ApiPlaygroundPage } from "@/pages/api/api-playground-page"
+import { FilesPage } from "@/pages/files/files-page"
+import { MountsPage } from "@/pages/mounts/mounts-page"
+import { OverviewPage } from "@/pages/overview/overview-page"
+import { SettingsPage } from "@/pages/settings/settings-page"
+import { StoragesPage } from "@/pages/storages/storages-page"
+import { SyncPage } from "@/pages/sync/sync-page"
+import { TaskDetailPage } from "@/pages/sync/task-detail-page"
 
 /**
- * 路由即视图：侧边栏分组与命令面板共用 lib/nav 中的路径。
+ * 路由即视图：侧边栏分组与命令面板共用 app/nav.ts 中的路径。
  * `/` 重定向到任务首页；设置页内部分为四个子路由。
  * 托盘小面板（?view=tray）是独立入口，不进入路由。
  */
