@@ -33,7 +33,7 @@ const TONE_CLASS: Record<Tone, string> = {
 
 const DOT_CLASS: Record<Tone, string> = {
   ok: "bg-success",
-  busy: "animate-pulse bg-warning",
+  busy: "status-live bg-warning [--status-live:var(--warning)]",
   bad: "bg-destructive",
   idle: "bg-muted-foreground/50",
 }

@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router"
 import { BinaryIcon, CableIcon, CommandIcon, ServerIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/common/page-header"
+import { ActivePill } from "@/components/motion/reveal"
 import { cn } from "cn"
 
 /** 设置页的二级分区：顺序即导航顺序，路径是 /settings 下的子路由。 */
@@ -58,15 +59,27 @@ export function SettingsPage() {
                 to={path}
                 className={({ isActive }) =>
                   cn(
-                    "flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+                    "relative flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
                     isActive
-                      ? "bg-accent font-medium text-accent-foreground"
+                      ? "font-medium text-accent-foreground"
                       : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                   )
                 }
               >
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{t(labelKey)}</span>
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <ActivePill
+                        layoutId="settings-section"
+                        className="bg-accent"
+                      />
+                    ) : null}
+                    <Icon className="relative z-10 size-4 shrink-0" />
+                    <span className="relative z-10 truncate">
+                      {t(labelKey)}
+                    </span>
+                  </>
+                )}
               </NavLink>
             ))}
           </nav>

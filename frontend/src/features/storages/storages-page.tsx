@@ -13,10 +13,9 @@ import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
 import { CreateLocalDialog } from "@/features/storages/components/create-local-dialog"
 import { RemoteFormDialog } from "@/features/storages/remote-form/remote-form-dialog"
 import { EmptyHint, LoadingBlock, WarningNote } from "@/components/common/notes"
+import { StackedList } from "@/components/common/stacked-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
 import {
   PageContainer,
   PageHeader,
@@ -117,51 +116,49 @@ export function StoragesPage() {
         ) : localNodes.length === 0 ? (
           <EmptyHint>{t("storage.localEmpty")}</EmptyHint>
         ) : (
-          <Card className="py-0">
-            <CardContent className="p-0">
-              {localNodes.map((node, index) => {
-                const used = usageCount(node.id)
-                return (
-                  <div key={node.id}>
-                    {index > 0 ? <Separator /> : null}
-                    <div className="flex items-center gap-3 px-4 py-3">
-                      <HardDriveIcon
-                        className="size-4 shrink-0 text-muted-foreground"
-                        aria-hidden
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-sm font-medium">
-                            {node.label || node.local_path}
-                          </span>
-                          <Badge
-                            variant={used > 0 ? "secondary" : "outline"}
-                            className="font-normal"
-                          >
-                            {used > 0
-                              ? t("storage.usedBy", { count: used })
-                              : t("storage.unused")}
-                          </Badge>
-                        </div>
-                        <p className="truncate font-mono text-xs text-muted-foreground">
-                          {node.local_path}
-                        </p>
-                      </div>
-                      <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={t("common.delete")}
-                        title={t("common.delete")}
-                        onClick={() => setDeleteTarget({ kind: "local", node })}
+          <StackedList>
+            {localNodes.map((node) => {
+              const used = usageCount(node.id)
+              return (
+                <div
+                  key={node.id}
+                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                >
+                  <HardDriveIcon
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="truncate text-sm font-medium">
+                        {node.label || node.local_path}
+                      </span>
+                      <Badge
+                        variant={used > 0 ? "secondary" : "outline"}
+                        className="font-normal"
                       >
-                        <TrashIcon />
-                      </Button>
+                        {used > 0
+                          ? t("storage.usedBy", { count: used })
+                          : t("storage.unused")}
+                      </Badge>
                     </div>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      {node.local_path}
+                    </p>
                   </div>
-                )
-              })}
-            </CardContent>
-          </Card>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("common.delete")}
+                    title={t("common.delete")}
+                    onClick={() => setDeleteTarget({ kind: "local", node })}
+                  >
+                    <TrashIcon />
+                  </Button>
+                </div>
+              )
+            })}
+          </StackedList>
         )}
       </section>
 
@@ -189,52 +186,50 @@ export function StoragesPage() {
         ) : remotes.length === 0 ? (
           <EmptyHint>{t("storage.remoteEmpty")}</EmptyHint>
         ) : (
-          <Card className="py-0">
-            <CardContent className="p-0">
-              {remotes.map((remote, index) => (
-                <div key={remote.name}>
-                  {index > 0 ? <Separator /> : null}
-                  <div className="flex items-center gap-3 px-4 py-3">
-                    <CloudIcon
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden
-                    />
-                    <div className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="truncate font-mono text-sm font-medium">
-                        {remote.name}
-                      </span>
-                      <Badge variant="secondary" className="font-normal">
-                        {providerLabel(remote.type)}
-                      </Badge>
-                    </div>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("common.edit")}
-                      title={t("common.edit")}
-                      onClick={() => {
-                        setEditingRemote(remote.name)
-                        setRemoteDialogOpen(true)
-                      }}
-                    >
-                      <PencilIcon />
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={t("common.delete")}
-                      title={t("common.delete")}
-                      onClick={() =>
-                        setDeleteTarget({ kind: "remote", name: remote.name })
-                      }
-                    >
-                      <TrashIcon />
-                    </Button>
-                  </div>
+          <StackedList>
+            {remotes.map((remote) => (
+              <div
+                key={remote.name}
+                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+              >
+                <CloudIcon
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="truncate font-mono text-sm font-medium">
+                    {remote.name}
+                  </span>
+                  <Badge variant="secondary" className="font-normal">
+                    {providerLabel(remote.type)}
+                  </Badge>
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t("common.edit")}
+                  title={t("common.edit")}
+                  onClick={() => {
+                    setEditingRemote(remote.name)
+                    setRemoteDialogOpen(true)
+                  }}
+                >
+                  <PencilIcon />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t("common.delete")}
+                  title={t("common.delete")}
+                  onClick={() =>
+                    setDeleteTarget({ kind: "remote", name: remote.name })
+                  }
+                >
+                  <TrashIcon />
+                </Button>
+              </div>
+            ))}
+          </StackedList>
         )}
       </section>
 

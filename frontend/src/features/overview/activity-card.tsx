@@ -102,7 +102,7 @@ export function ActivityCard() {
 
 function Stat({ label, value }: { label: string; value: number }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2.5">
+    <div className="flex flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2.5 transition-colors hover:bg-muted">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-2xl font-semibold tracking-tight">
         <CountUp value={value} />

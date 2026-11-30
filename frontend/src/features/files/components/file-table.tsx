@@ -89,7 +89,7 @@ export function FileTable({
                     {column.sortKey === "name" || active ? (
                       <ArrowUpIcon
                         className={cn(
-                          "size-3",
+                          "size-3 transition-transform duration-200",
                           !active && "opacity-0",
                           active && sortDir === "desc" && "rotate-180"
                         )}

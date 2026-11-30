@@ -6,9 +6,11 @@ import {
   PanelLeftOpenIcon,
   SunIcon,
 } from "lucide-react"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { CommandPalette } from "@/app/shell/command-palette"
 import { Button } from "@/components/ui/button"
+import { MOTION_EASE } from "@/components/motion/reveal"
 import { useTheme } from "@/app/providers/theme-provider"
 import { Separator } from "@/components/ui/separator"
 import { isDesktop, os, type Os } from "@/lib/platform"
@@ -28,6 +30,29 @@ const DESKTOP_HEADER_HEIGHTS: Partial<Record<Os, string>> = {
 const headerHeight = isDesktop
   ? (DESKTOP_HEADER_HEIGHTS[os] ?? "h-10")
   : "h-14 md:h-12"
+
+/** 主题图标单独成组件，避免写在顶栏内部导致每次渲染都换类型。 */
+function ThemeGlyph({ dark }: { dark: boolean }) {
+  const reduced = useReducedMotion()
+  const icon = dark ? <SunIcon /> : <MoonIcon />
+  if (reduced) {
+    return icon
+  }
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.span
+        key={dark ? "sun" : "moon"}
+        initial={{ opacity: 0, rotate: -30, scale: 0.7 }}
+        animate={{ opacity: 1, rotate: 0, scale: 1 }}
+        exit={{ opacity: 0, rotate: 30, scale: 0.7 }}
+        transition={{ duration: 0.16, ease: MOTION_EASE }}
+        className="flex"
+      >
+        {icon}
+      </motion.span>
+    </AnimatePresence>
+  )
+}
 
 /**
  * 顶栏：左侧是侧边栏开关（桌面折叠 / 展开，移动端唤出抽屉），右侧一簇
@@ -89,7 +114,7 @@ export function AppHeader({
           aria-label={theme === "dark" ? t("shell.toLight") : t("shell.toDark")}
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
         >
-          {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+          <ThemeGlyph dark={theme === "dark"} />
         </Button>
       </div>
     </header>

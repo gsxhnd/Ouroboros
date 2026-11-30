@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { EndpointSummary } from "@/components/common/endpoint-pair"
 import { WarningNote } from "@/components/common/notes"
 import { Button } from "@/components/ui/button"
 import {
@@ -52,20 +53,12 @@ export function RunConfirmDialog({
         </DialogHeader>
         {task ? (
           <div className="flex flex-col gap-3 text-sm">
-            <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted px-3 py-2.5">
-              <dt className="text-xs text-muted-foreground">
-                {t("sync.source")}
-              </dt>
-              <dd className="truncate font-mono text-xs">
-                {endpointLabel(task.source)}
-              </dd>
-              <dt className="text-xs text-muted-foreground">
-                {t("sync.target")}
-              </dt>
-              <dd className="truncate font-mono text-xs">
-                {endpointLabel(task.target)}
-              </dd>
-            </dl>
+            <EndpointSummary
+              sourceLabel={t("sync.source")}
+              source={endpointLabel(task.source)}
+              targetLabel={t("sync.target")}
+              target={endpointLabel(task.target)}
+            />
             <p className="leading-relaxed">{t(impactKey)}</p>
             {hintKey ? <WarningNote>{t(hintKey)}</WarningNote> : null}
           </div>

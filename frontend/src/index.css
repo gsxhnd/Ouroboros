@@ -187,3 +187,105 @@
   stroke-opacity: 0.35;
   stroke-dasharray: 3 3;
 }
+
+/*
+ * 卡片从灰底上抬起一点。可点击卡片在悬停时再抬高；
+ * 任务卡片以前写的是 hover:border，但卡片用的是 ring，那条规则不会生效。
+ */
+[data-slot="card"] {
+  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+
+.surface-interactive {
+  cursor: pointer;
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
+}
+
+.surface-interactive:hover {
+  background-color: color-mix(in oklab, var(--card) 90%, var(--foreground));
+  box-shadow: 0 12px 28px -18px
+    color-mix(in oklab, var(--foreground) 45%, transparent);
+}
+
+.surface-interactive:active {
+  transform: translateY(1px);
+}
+
+.surface-hover {
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.surface-hover:hover {
+  background-color: color-mix(in oklab, var(--card) 92%, var(--foreground));
+}
+
+/* 运行中的状态点：扩散一圈，而不是把圆点本身闪没。 */
+@keyframes status-live {
+  0% {
+    box-shadow: 0 0 0 0
+      color-mix(in oklab, var(--status-live, var(--warning)) 55%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+.status-live {
+  animation: status-live 1.8s ease-out infinite;
+}
+
+/*
+ * 侧栏宽度由面板决定。窄于图标轨时收起文字、居中图标；
+ * 容器查询跟着真实宽度走，折叠动画中途不会突然换一版布局。
+ */
+.sidebar-shell {
+  container-name: sidebar;
+  container-type: inline-size;
+}
+
+.sidebar-collapsed-only {
+  display: none;
+}
+
+@container sidebar (max-width: 4.75rem) {
+  .sidebar-expanded-only {
+    display: none !important;
+  }
+  .sidebar-collapsed-only {
+    display: block;
+  }
+  .sidebar-item {
+    justify-content: center !important;
+    padding-inline: 0 !important;
+  }
+  .sidebar-status {
+    align-items: center;
+    padding-inline: 0;
+  }
+}
+
+/* 只有按钮触发的折叠才过渡宽度；拖拽时不加，避免把手拖着走。 */
+[data-shell-animate] [data-panel] {
+  transition:
+    flex-grow 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    flex-basis 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .surface-interactive,
+  .surface-hover,
+  .status-live,
+  [data-shell-animate] [data-panel] {
+    animation: none;
+    transition: none;
+  }
+  .surface-interactive:active {
+    transform: none;
+  }
+}

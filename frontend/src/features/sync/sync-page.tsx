@@ -151,13 +151,15 @@ export function SyncPage() {
       {activeJobs.length > 0 ? (
         <section className="flex flex-col gap-3">
           <SectionHeading title={t("sync.activeJobs")} />
-          {activeJobs.map((job) => (
-            <ActiveJobRow
-              key={job.id}
-              job={job}
-              onStop={() => void stopJob(job.id)}
-            />
-          ))}
+          <Stagger>
+            {activeJobs.map((job) => (
+              <ActiveJobRow
+                key={job.id}
+                job={job}
+                onStop={() => void stopJob(job.id)}
+              />
+            ))}
+          </Stagger>
         </section>
       ) : null}
 

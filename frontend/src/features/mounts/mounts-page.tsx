@@ -15,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { EndpointSummary } from "@/components/common/endpoint-pair"
 import { Stagger } from "@/components/motion/reveal"
 import { MountCard, mountTitle } from "@/features/mounts/components/mount-card"
 import { MountDialog } from "@/features/mounts/components/mount-dialog"
@@ -195,20 +196,12 @@ function MountStartDialog({
         </DialogHeader>
         {mount ? (
           <div className="flex flex-col gap-3 text-sm">
-            <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1.5 rounded-lg bg-muted px-3 py-2.5">
-              <dt className="text-xs text-muted-foreground">
-                {t("mounts.source")}
-              </dt>
-              <dd className="truncate font-mono text-xs">
-                {endpointLabel(mount.source)}
-              </dd>
-              <dt className="text-xs text-muted-foreground">
-                {t("mounts.target")}
-              </dt>
-              <dd className="truncate font-mono text-xs">
-                {endpointLabel(mount.target)}
-              </dd>
-            </dl>
+            <EndpointSummary
+              sourceLabel={t("mounts.source")}
+              source={endpointLabel(mount.source)}
+              targetLabel={t("mounts.target")}
+              target={endpointLabel(mount.target)}
+            />
             <WarningNote>{t("mounts.impact")}</WarningNote>
           </div>
         ) : null}

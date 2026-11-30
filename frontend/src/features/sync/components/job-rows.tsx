@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
-import { ArrowRightIcon, GaugeIcon, SquareIcon } from "lucide-react"
+import { GaugeIcon, SquareIcon } from "lucide-react"
 
+import { EndpointPair } from "@/components/common/endpoint-pair"
 import { StatusChip } from "@/components/common/status-chip"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -19,7 +20,7 @@ export function ActiveJobRow({
 }) {
   const { t } = useTranslation()
   return (
-    <Card className="py-2">
+    <Card className="surface-hover py-2">
       <CardContent className="flex items-center gap-3 px-3">
         <GaugeIcon
           className="size-4 shrink-0 text-muted-foreground"
@@ -32,11 +33,11 @@ export function ActiveJobRow({
             </span>
             <StatusChip status={job.status} />
           </div>
-          <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-            <span className="min-w-0 truncate">{locatorLabel(job.source)}</span>
-            <ArrowRightIcon className="size-3 shrink-0" aria-hidden />
-            <span className="min-w-0 truncate">{locatorLabel(job.target)}</span>
-          </p>
+          <EndpointPair
+            compact
+            source={locatorLabel(job.source)}
+            target={locatorLabel(job.target)}
+          />
           <p className="text-xs text-muted-foreground">
             {formatBytes(job.progress.bytes)} · {job.progress.transfers}{" "}
             {t("sync.transfersCount")} · {formatBytes(job.progress.speed)}/s

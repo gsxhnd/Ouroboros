@@ -1,6 +1,12 @@
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { Outlet } from "react-router"
-import type { Layout } from "react-resizable-panels"
+import { useReducedMotion } from "motion/react"
+import {
+  usePanelRef,
+  type Layout,
+  type PanelSize,
+} from "react-resizable-panels"
 
 import { AppHeader } from "@/app/shell/app-header"
 import { MobileSidebar } from "@/app/shell/mobile-sidebar"
@@ -15,17 +21,27 @@ import { startRcloneStatusPolling } from "@/stores/rclone-store"
 import { useMediaQuery } from "@/lib/use-media-query"
 
 /**
- * 应用外壳布局：桌面（md 及以上）侧边栏贯穿窗口全高，展开时可拖宽
- * （ui/resizable，布局持久化到 localStorage），也可折叠成图标轨；
- * 右侧列 = 顶栏 + 路由主区。移动端不渲染常驻侧栏，由顶栏开关唤出
- * 抽屉式侧栏（MobileSidebar）。Dialog 只保留在表单（新建任务 / 新建
- * remote）和危险操作确认里。
+ * 应用外壳布局：桌面（md 及以上）侧边栏贯穿窗口全高，和主区在同一个
+ * 可拖宽面板组里。折叠只把侧栏收到图标宽度，主区不卸载，避免切折叠时
+ * 丢掉页面状态。展开宽度记在 localStorage。移动端不渲染常驻侧栏，由
+ * 顶栏开关唤出抽屉（MobileSidebar）。
  */
 const SIDEBAR_STORAGE_KEY = "ourboros.sidebar"
 const SIDEBAR_LAYOUT_KEY = "ourboros.sidebar-layout"
+const SIDEBAR_WIDTH_KEY = "ourboros.sidebar-width"
+const SIDEBAR_DEFAULT_WIDTH = 216
+const SIDEBAR_COLLAPSED_WIDTH = 48
 
 /** 与 Tailwind 的 md 断点一致：767px 及以下按移动端处理。 */
 const MOBILE_QUERY = "(max-width: 767px)"
+
+function readCollapsed() {
+  try {
+    return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed"
+  } catch {
+    return false
+  }
+}
 
 function readSidebarLayout(): Layout | undefined {
   try {
@@ -36,46 +52,136 @@ function readSidebarLayout(): Layout | undefined {
   }
 }
 
+function readExpandedWidth() {
+  try {
+    const value = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY))
+    if (Number.isFinite(value) && value >= 160 && value <= 420) {
+      return value
+    }
+  } catch {
+    // 读不到就用默认宽度。
+  }
+  return SIDEBAR_DEFAULT_WIDTH
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // 忽略存储失败；本次会话内布局仍然生效。
+  }
+}
+
 export function AppShell() {
   useEffect(() => startRcloneStatusPolling(), [])
 
   const isMobile = useMediaQuery(MOBILE_QUERY)
-  const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed"
-  )
-  const [drawerOpen, setDrawerOpen] = useState(false)
+  const reducedMotion = useReducedMotion()
+  const sidebarRef = usePanelRef()
+  const groupRef = useRef<HTMLDivElement>(null)
+  const collapsedRef = useRef(readCollapsed())
+  const expandedWidth = useRef(readExpandedWidth())
+  const animateTimer = useRef<number | null>(null)
+  // 折叠动画的中间宽度不能写回「展开宽度」，否则松手后会记成 160。
+  const suspendWidthSave = useRef(false)
+  const [shellStart] = useState(() => {
+    const collapsed = readCollapsed()
+    return {
+      collapsed,
+      layout: collapsed ? undefined : readSidebarLayout(),
+    }
+  })
+  const [collapsed, setCollapsed] = useState(shellStart.collapsed)
+  const [drawerRequested, setDrawerRequested] = useState(false)
+  const [animateSidebar, setAnimateSidebar] = useState(false)
+  // 断点切回桌面时丢掉打开请求，避免旋转屏幕后抽屉保持打开。
+  if (!isMobile && drawerRequested) {
+    setDrawerRequested(false)
+  }
+  const drawerOpen = isMobile && drawerRequested
 
-  // 断点切回桌面时收起抽屉，避免旋转屏幕后抽屉保持打开。
+  useEffect(
+    () => () => {
+      if (animateTimer.current !== null) {
+        window.clearTimeout(animateTimer.current)
+      }
+    },
+    []
+  )
+
+  // defaultSize 小于 minSize 时库会在挂载后才收起；补一次，保证刷新后仍是图标轨。
   useEffect(() => {
-    const query = window.matchMedia(MOBILE_QUERY)
-    const onChange = () => {
-      if (!query.matches) {
-        setDrawerOpen(false)
+    if (shellStart.collapsed) {
+      sidebarRef.current?.collapse()
+    }
+  }, [shellStart.collapsed, sidebarRef])
+
+  const onSidebarResize = useCallback((size: PanelSize) => {
+    // 首帧宽度可能是 0，不能当成折叠。
+    if (size.inPixels < 1) {
+      return
+    }
+    const next = size.inPixels < 80
+    if (!next && !suspendWidthSave.current) {
+      const width = Math.round(size.inPixels)
+      if (width >= 160) {
+        expandedWidth.current = width
+        writeStorage(SIDEBAR_WIDTH_KEY, String(width))
       }
     }
-    query.addEventListener("change", onChange)
-    return () => query.removeEventListener("change", onChange)
+    if (collapsedRef.current === next) {
+      return
+    }
+    collapsedRef.current = next
+    setCollapsed(next)
+    writeStorage(SIDEBAR_STORAGE_KEY, next ? "collapsed" : "expanded")
   }, [])
 
-  const toggleCollapsed = () =>
-    setCollapsed((current) => {
-      localStorage.setItem(
-        SIDEBAR_STORAGE_KEY,
-        current ? "expanded" : "collapsed"
-      )
-      return !current
-    })
+  const toggleCollapsed = () => {
+    const panel = sidebarRef.current
+    if (!panel) {
+      return
+    }
+    const shouldExpand = panel.isCollapsed() || collapsedRef.current
+    suspendWidthSave.current = true
+    if (!reducedMotion) {
+      flushSync(() => setAnimateSidebar(true))
+      // 先让过渡规则落到 DOM 上，再改宽度，否则没有动画。
+      void groupRef.current?.offsetWidth
+      if (animateTimer.current !== null) {
+        window.clearTimeout(animateTimer.current)
+      }
+      animateTimer.current = window.setTimeout(() => {
+        suspendWidthSave.current = false
+        setAnimateSidebar(false)
+        animateTimer.current = null
+      }, 320)
+    } else {
+      suspendWidthSave.current = false
+    }
+    if (shouldExpand) {
+      panel.expand()
+      panel.resize(expandedWidth.current)
+      return
+    }
+    const width = Math.round(panel.getSize().inPixels)
+    if (width >= 160) {
+      expandedWidth.current = width
+      writeStorage(SIDEBAR_WIDTH_KEY, String(width))
+    }
+    panel.collapse()
+  }
 
   const mainColumn = (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <AppHeader
         sidebarCollapsed={collapsed}
         onToggleSidebar={() =>
-          isMobile ? setDrawerOpen(true) : toggleCollapsed()
+          isMobile ? setDrawerRequested(true) : toggleCollapsed()
         }
         mobile={isMobile}
       />
-      <main className="flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40 select-text">
+      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40 select-text">
         <PageTransition>
           <Outlet />
         </PageTransition>
@@ -87,8 +193,8 @@ export function AppShell() {
     return (
       <div className="flex h-svh bg-background text-foreground select-none">
         {mainColumn}
-        <MobileSidebar open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <Sidebar collapsed={false} />
+        <MobileSidebar open={drawerOpen} onOpenChange={setDrawerRequested}>
+          <Sidebar />
         </MobileSidebar>
       </div>
     )
@@ -96,35 +202,39 @@ export function AppShell() {
 
   return (
     <div className="flex h-svh bg-background text-foreground select-none">
-      {collapsed ? (
-        <>
-          <Sidebar collapsed />
-          {mainColumn}
-        </>
-      ) : (
-        <ResizablePanelGroup
-          orientation="horizontal"
-          defaultLayout={readSidebarLayout()}
-          onLayoutChanged={(layout) => {
-            try {
-              localStorage.setItem(SIDEBAR_LAYOUT_KEY, JSON.stringify(layout))
-            } catch {
-              // 忽略存储失败；本次会话内布局仍然生效。
-            }
-          }}
+      <ResizablePanelGroup
+        orientation="horizontal"
+        elementRef={groupRef}
+        defaultLayout={shellStart.layout}
+        data-shell-animate={animateSidebar ? "" : undefined}
+        onLayoutChanged={(layout) => {
+          // 折叠宽度不写回展开布局，否则下次展开会回到图标轨。
+          if (collapsedRef.current) {
+            return
+          }
+          writeStorage(SIDEBAR_LAYOUT_KEY, JSON.stringify(layout))
+        }}
+      >
+        <ResizablePanel
+          id="sidebar"
+          panelRef={sidebarRef}
+          collapsible
+          collapsedSize={SIDEBAR_COLLAPSED_WIDTH}
+          defaultSize={
+            shellStart.collapsed
+              ? SIDEBAR_COLLAPSED_WIDTH
+              : SIDEBAR_DEFAULT_WIDTH
+          }
+          minSize={160}
+          maxSize={420}
+          groupResizeBehavior="preserve-pixel-size"
+          onResize={onSidebarResize}
         >
-          <ResizablePanel
-            id="sidebar"
-            defaultSize={216}
-            minSize={160}
-            maxSize={420}
-          >
-            <Sidebar collapsed={false} />
-          </ResizablePanel>
-          <ResizableHandle />
-          <ResizablePanel id="main">{mainColumn}</ResizablePanel>
-        </ResizablePanelGroup>
-      )}
+          <Sidebar />
+        </ResizablePanel>
+        <ResizableHandle />
+        <ResizablePanel id="main">{mainColumn}</ResizablePanel>
+      </ResizablePanelGroup>
     </div>
   )
 }

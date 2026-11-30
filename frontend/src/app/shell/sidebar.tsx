@@ -1,31 +1,27 @@
 import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { NavLink, useLocation } from "react-router"
-import { motion, useReducedMotion } from "motion/react"
 
 import { buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { NAV_GROUPS, PINNED_NAV_ITEMS } from "@/app/nav"
+import { ActivePill } from "@/components/motion/reveal"
 import { isMacDesktop } from "@/lib/platform"
 import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
 
 /**
- * 主导航：按「工作区 / 系统」分组排序，激活项由路由位置决定，折叠时只
- * 显示图标并用 title 提示名称。展开 / 收起开关在顶栏（AppHeader）上，
- * 侧边栏自身只保留 mac 顶部的红绿灯空条；底部钉住设置入口与服务状态。
+ * 主导航：按「工作区 / 系统」分组排序，激活项由路由位置决定。
+ * 宽度由外壳的可折叠面板决定；窄于图标轨时用容器查询收起文字，
+ * 拖动过程中文字随真实宽度消失，而不是等状态切换后突然换一版。
+ * 展开 / 收起开关在顶栏（AppHeader）上，侧边栏自身只保留 mac 顶部的
+ * 红绿灯空条；底部钉住设置入口与服务状态。
  */
-export function Sidebar({ collapsed }: { collapsed: boolean }) {
+export function Sidebar() {
   const { t } = useTranslation()
 
   return (
-    <aside
-      className={cn(
-        "flex min-h-0 flex-col overflow-hidden bg-sidebar [--wails-draggable:no-drag]",
-        // 展开态的分隔线由相邻的 ResizableHandle 提供；折叠轨没有手柄。
-        collapsed ? "w-12 shrink-0 border-e" : "h-full w-full"
-      )}
-    >
+    <aside className="sidebar-shell flex h-full min-h-0 w-full flex-col overflow-hidden bg-sidebar [--wails-draggable:no-drag]">
       {isMacDesktop ? (
         // 红绿灯空条：系统把按钮固定居中在 28px 隐形标题栏内（Wails 无法
         // 移动），同高即视觉居中，兼作窗口拖拽热区。
@@ -37,15 +33,12 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
       >
         {NAV_GROUPS.map((group, groupIndex) => (
           <div key={group.id} className="flex min-w-0 flex-col gap-1">
-            {collapsed ? (
-              groupIndex > 0 ? (
-                <Separator className="mx-auto my-1.5 w-6" />
-              ) : null
-            ) : (
-              <p className="px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-                {t(group.labelKey)}
-              </p>
-            )}
+            {groupIndex > 0 ? (
+              <Separator className="sidebar-collapsed-only mx-auto my-1.5 w-6" />
+            ) : null}
+            <p className="sidebar-expanded-only px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+              {t(group.labelKey)}
+            </p>
             {group.items
               .filter((item) => !item.pinned)
               .map((item) => (
@@ -54,7 +47,6 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
                   path={item.path}
                   label={t(item.labelKey)}
                   icon={<item.icon />}
-                  collapsed={collapsed}
                 />
               ))}
           </div>
@@ -67,10 +59,9 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
             path={item.path}
             label={t(item.labelKey)}
             icon={<item.icon />}
-            collapsed={collapsed}
           />
         ))}
-        <SidebarStatus collapsed={collapsed} />
+        <SidebarStatus />
       </div>
     </aside>
   )
@@ -78,9 +69,9 @@ export function Sidebar({ collapsed }: { collapsed: boolean }) {
 
 /**
  * 侧边栏底部的常驻 rclone 服务状态（原底部状态条并入这里）；
- * 折叠轨里只保留状态圆点。
+ * 图标轨里只保留状态圆点，运行中的圆点会轻轻呼吸。
  */
-function SidebarStatus({ collapsed }: { collapsed: boolean }) {
+function SidebarStatus() {
   const { t } = useTranslation()
   const status = useRcloneStore((state) => state.status)
 
@@ -97,36 +88,25 @@ function SidebarStatus({ collapsed }: { collapsed: boolean }) {
   const dotClass = offline
     ? "bg-destructive"
     : running
-      ? "bg-success"
+      ? "status-live bg-success [--status-live:var(--success)]"
       : "bg-warning"
 
-  if (collapsed) {
-    return (
-      <div className="flex justify-center p-1.5">
-        <span
-          className={cn("size-2 rounded-full", dotClass)}
-          role="status"
-          aria-label={label}
-        />
-      </div>
-    )
-  }
-
   return (
-    <div className="flex flex-col gap-0.5 px-2.5 py-1.5 text-xs text-muted-foreground">
-      <div
-        className="flex min-w-0 items-center gap-2"
-        role="status"
-        aria-live="polite"
-      >
+    <div
+      className="sidebar-status flex flex-col gap-0.5 px-2.5 py-1.5 text-xs text-muted-foreground"
+      role="status"
+      aria-live="polite"
+      aria-label={label}
+    >
+      <div className="flex min-w-0 items-center gap-2">
         <span
           className={cn("size-2 shrink-0 rounded-full", dotClass)}
           aria-hidden
         />
-        <span className="truncate">{label}</span>
+        <span className="sidebar-expanded-only truncate">{label}</span>
       </div>
       {status?.version ? (
-        <span className="truncate">
+        <span className="sidebar-expanded-only truncate">
           {t("shell.rcloneVersion", { version: status.version })}
           {status.mode ? ` · ${t(`overview.mode.${status.mode}`)}` : ""}
         </span>
@@ -140,53 +120,34 @@ function SidebarItem({
   path,
   label,
   icon,
-  collapsed,
 }: {
   path: string
   label: string
   icon: ReactNode
-  collapsed: boolean
 }) {
   const { pathname } = useLocation()
-  const reduced = useReducedMotion()
   const active = pathname === path || pathname.startsWith(`${path}/`)
   return (
     <NavLink
       to={path}
-      title={collapsed ? label : undefined}
+      title={label}
       className={cn(
         buttonVariants({
           variant: "ghost",
           size: "sm",
         }),
-        "relative w-full",
-        collapsed ? "justify-center px-0" : "justify-start px-2.5",
+        "sidebar-item relative w-full justify-start px-2.5",
         active
           ? "font-medium text-sidebar-accent-foreground hover:bg-transparent hover:text-sidebar-accent-foreground"
           : "text-muted-foreground"
       )}
     >
       {active ? (
-        <motion.span
-          layoutId="sidebar-active"
-          aria-hidden
-          initial={false}
-          className="absolute inset-0 rounded-lg bg-sidebar-accent"
-          transition={
-            reduced
-              ? { duration: 0 }
-              : { type: "spring", bounce: 0.16, duration: 0.45 }
-          }
-        />
+        <ActivePill layoutId="sidebar-active" className="bg-sidebar-accent" />
       ) : null}
-      <span
-        className={cn(
-          "relative z-10 flex min-w-0 items-center gap-1.5",
-          collapsed && "justify-center"
-        )}
-      >
+      <span className="relative z-10 flex min-w-0 items-center gap-1.5">
         {icon}
-        {collapsed ? null : <span className="truncate">{label}</span>}
+        <span className="sidebar-expanded-only truncate">{label}</span>
       </span>
     </NavLink>
   )

@@ -85,7 +85,7 @@ export function OverviewPage() {
             {connectionFacts(status, t, i18n).map((fact) => (
               <div
                 key={fact.label}
-                className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2.5"
+                className="flex min-w-0 flex-col gap-1 rounded-lg bg-muted/50 px-3 py-2.5 transition-colors hover:bg-muted"
               >
                 <dt className="text-xs text-muted-foreground">{fact.label}</dt>
                 <dd className="truncate font-mono text-sm" title={fact.value}>
