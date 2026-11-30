@@ -155,7 +155,7 @@ export function RemoteFormDialog({
       form.loaded
     )
     if (!built.ok) {
-      toast.error(built.error)
+      toast.error(t(`errors.${built.error}`, { name: built.name }))
       return
     }
     if (form.editing) {

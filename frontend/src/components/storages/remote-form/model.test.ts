@@ -127,8 +127,7 @@ test("parametersFromValues creating: submits filled fields that differ from defa
 
 test("parametersFromValues rejects a missing required field, naming it", () => {
   const result = parametersFromValues(SFTP, { host: "", pass: "pw" }, false, {})
-  assert.equal(result.ok, false)
-  assert.match(result.ok ? "" : result.error, /errors\.fillField.*host/)
+  assert.deepEqual(result, { ok: false, error: "fillField", name: "host" })
 })
 
 test("parametersFromValues editing: a blank credential keeps the stored secret", () => {
@@ -179,8 +178,11 @@ test("parametersFromValues converts int fields and rejects non-integers", () => 
     false,
     {}
   )
-  assert.equal(bad.ok, false)
-  assert.match(bad.ok ? "" : bad.error, /errors\.integerRequired.*port/)
+  assert.deepEqual(bad, {
+    ok: false,
+    error: "integerRequired",
+    name: "port",
+  })
 })
 
 test("parametersFromValues only considers options visible for the provider", () => {

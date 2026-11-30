@@ -1,12 +1,14 @@
-import type { RemoteOption } from "@/lib/types"
-import i18n from "@/i18n"
+import type { RemoteOption } from "../../../lib/types.ts"
 
 export type FieldValue = string | boolean
 export type FieldValues = Record<string, FieldValue>
 
+/** 校验失败时的文案键，对应 errors.* ；界面负责翻译。 */
+export type FieldError = "fillField" | "integerRequired"
+
 export type BuildResult =
   | { ok: true; parameters: Record<string, unknown> }
-  | { ok: false; error: string }
+  | { ok: false; error: FieldError; name: string }
 
 /** 密码和密钥不回显。主机、用户名虽然被 rclone 标成 sensitive，仍然明文填写。 */
 export function isCredential(option: RemoteOption) {
@@ -143,10 +145,7 @@ export function parametersFromValues(
     const text = typeof value === "string" ? value.trim() : ""
     if (!text) {
       if (option.required && !(editing && isCredential(option))) {
-        return {
-          ok: false,
-          error: i18n.t("errors.fillField", { name: option.name }),
-        }
+        return { ok: false, error: "fillField", name: option.name }
       }
       continue
     }
@@ -156,10 +155,7 @@ export function parametersFromValues(
     if (option.type === "int") {
       const parsed = Number(text)
       if (!Number.isInteger(parsed)) {
-        return {
-          ok: false,
-          error: i18n.t("errors.integerRequired", { name: option.name }),
-        }
+        return { ok: false, error: "integerRequired", name: option.name }
       }
       parameters[option.name] = parsed
       continue

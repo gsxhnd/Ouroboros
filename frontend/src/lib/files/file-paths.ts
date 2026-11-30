@@ -1,5 +1,5 @@
-import { isLocalPath } from "@/lib/paths"
-import type { ListItem } from "@/lib/types"
+import { isLocalPath } from "../paths.ts"
+import type { ListItem } from "../types.ts"
 
 /** 列表项的显示名：优先 name，其次 path，都没有时为空串。 */
 export function itemName(item: ListItem): string {

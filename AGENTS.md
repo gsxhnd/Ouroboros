@@ -9,7 +9,7 @@ Go is 1.26 and Node is 24 per `mise.toml`. CI uses Node 22.18 (the first 22.x th
 - Go tests (the CI scope): `go test ./internal/... ./cmd/ourboros`
 - Single Go test: `go test ./internal/rclone -run TestName`
 - Web checks, in this order: `cd frontend && npm run typecheck && npm run lint && npm run format:check && npm test && npm run build` (or just `npm run check`)
-- Web build runs `tsc -b` then `vite build`, so it also type-checks. `npm test` runs `*.test.ts` files with Node's built-in runner (Node >= 22.18, no framework); it covers pure logic only, with the `@/` alias and `@/i18n` resolved by `frontend/scripts/alias-loader.mjs`. Keep test-covered modules free of React and DOM imports.
+- Web build runs `tsc -b` then `vite build`, so it also type-checks. `npm test` runs `*.test.ts` files with Node's built-in runner (Node >= 22.18, no framework). It covers pure logic only. Those modules use relative imports, so the test graph never loads the `@/` alias, React, or i18n.
 - Desktop dev (GUI mode): `task dev` (wails3 dev, Vite HMR + Go rebuild).
 - Browser dev: `task dev:server` (Go API on 8080 + Vite on 1420 in parallel).
 - Server mode in Docker (dev): `docker compose -f docker-compose.dev.yml up` — binds 0.0.0.0 with `OURBOROS_TOKEN` (default `ourboros-dev-token`).
