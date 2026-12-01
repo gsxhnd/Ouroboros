@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Outlet } from "react-router"
 import { useReducedMotion } from "motion/react"
@@ -71,6 +71,23 @@ function writeStorage(key: string, value: string) {
     // 忽略存储失败；本次会话内布局仍然生效。
   }
 }
+
+/**
+ * 页面视口与折叠状态无关：折叠只是改侧栏面板的宽度。memo 隔离后，
+ * 折叠动画前后 AppShell 的状态翻转（动画开关、折叠图标）不再连带
+ * 整棵页面子树同步重渲染——重内容页面（表格、图表）上那些渲染块
+ * 正好砸在动画帧之间，是折叠时画面抖动的主因。路由导航走 context，
+ * 能穿透 memo 边界，切页不受影响。
+ */
+const PageViewport = memo(function PageViewport() {
+  return (
+    <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40 select-text">
+      <PageTransition>
+        <Outlet />
+      </PageTransition>
+    </main>
+  )
+})
 
 export function AppShell() {
   useEffect(() => startRcloneStatusPolling(), [])
@@ -151,11 +168,14 @@ export function AppShell() {
       if (animateTimer.current !== null) {
         window.clearTimeout(animateTimer.current)
       }
+      // 过渡规则先落到 DOM 再改宽度，否则没有动画。data-shell-animate
+      // 要活过整条动画链：宽度过渡 280ms，容器查询翻转在约 200ms 处
+      // 才发生，之后侧栏内容过渡（淡出、收高）还要再跑 280ms。
       animateTimer.current = window.setTimeout(() => {
         suspendWidthSave.current = false
         setAnimateSidebar(false)
         animateTimer.current = null
-      }, 320)
+      }, 600)
     } else {
       suspendWidthSave.current = false
     }
@@ -181,11 +201,7 @@ export function AppShell() {
         }
         mobile={isMobile}
       />
-      <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40 select-text">
-        <PageTransition>
-          <Outlet />
-        </PageTransition>
-      </main>
+      <PageViewport />
     </div>
   )
 

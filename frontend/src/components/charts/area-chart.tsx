@@ -13,6 +13,9 @@ import {
   select,
   type Selection,
 } from "d3"
+// selection.transition() 来自 d3-transition 的原型补丁，打包器看不到；
+// 显式引入防止生产构建把它摇掉（缺失时图表页整页崩溃）。
+import "d3-transition"
 import { useReducedMotion } from "motion/react"
 
 import { chartColor, chartSwatch } from "@/components/charts/colors"

@@ -249,47 +249,113 @@
 }
 
 /*
- * 侧栏宽度由面板决定。窄于图标轨时收起文字、居中图标；
- * 容器查询跟着真实宽度走，折叠动画中途不会突然换一版布局。
+ * 侧栏宽度由面板决定。窄于图标轨时收起文字；容器查询跟着真实宽度走，
+ * 折叠动画中途不会突然换一版布局。
  */
 .sidebar-shell {
   container-name: sidebar;
   container-type: inline-size;
 }
 
+/* 展开态文字（导航标签、状态文字）：窄轨里靠 truncate 平滑缩窄。
+   按钮触发的折叠动画期间再叠加淡出；visibility 参与过渡是为了
+   在淡出结束时才从无障碍树里移除，淡入时立刻恢复。 */
+.sidebar-expanded-only {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 连高度一起收放的块（分组标题、状态版本行）：宽度动画进行到
+   容器查询翻转时，列表高度平滑收紧而不是一帧跳变。 */
+.sidebar-collapses {
+  max-height: 2rem;
+  overflow: hidden;
+}
+
+/* 分组分隔线：展开态零高度隐形，窄轨里随宽度长出来，
+   和分组标题的收起互补，列表总高连续变化。 */
 .sidebar-collapsed-only {
-  display: none;
+  display: block;
+  max-height: 0;
+  margin-block: 0;
+  opacity: 0;
+  overflow: hidden;
 }
 
 @container sidebar (max-width: 4.75rem) {
   .sidebar-expanded-only {
-    display: none !important;
+    opacity: 0;
+    visibility: hidden;
+  }
+  .sidebar-collapses {
+    max-height: 0;
+    padding-block: 0;
   }
   .sidebar-collapsed-only {
-    display: block;
+    max-height: 1px;
+    margin-block: 6px;
+    opacity: 1;
   }
+  /* 图标位置只随 1px 内边距微调（10→9px），收起后正好居中。
+     不用 justify-content 居中：那会在翻转帧把图标先推到宽行
+     中心（实测 +9px）再随窄轨漂回，来回晃一下。 */
   .sidebar-item {
-    justify-content: center !important;
-    padding-inline: 0 !important;
+    padding-inline: 9px !important;
   }
   .sidebar-status {
-    align-items: center;
-    padding-inline: 0;
+    padding-inline: 9px;
   }
 }
 
-/* 只有按钮触发的折叠才过渡宽度；拖拽时不加，避免把手拖着走。 */
-[data-shell-animate] [data-panel] {
+/* 只有按钮触发的折叠才过渡；拖拽时不加，避免把手和内容被过渡拖着走。
+   面板尺寸只由 flex-grow 决定，只过渡它一项——flex-basis 恒为 0，
+   一起过渡在极端状态下会两头同时动，宽度来回摆导致抖动。
+   缓动必须用首尾速度为零的 ease-in-out：品牌缓动 (0.22,1,0.36,1)
+   起始速度是均速的 4.5 倍，168px 的宽度变化 1/4 集中在第一帧，
+   整个主区内容开局瞬移一截，肉眼就是画面被拽了一下。
+   只选直接子级，别把 API 页嵌套面板组的面板也罩进来。 */
+[data-shell-animate] > [data-panel] {
+  transition: flex-grow 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 折叠动画期间，侧栏内容随容器查询翻转平滑过渡（淡出、收高、长出分隔线）。
+   transition 是单属性，collapses 的列表必须写在 expanded-only 之后整段覆盖。 */
+[data-shell-animate] .sidebar-expanded-only {
   transition:
-    flex-grow 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    flex-basis 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[data-shell-animate] .sidebar-collapses {
+  transition:
+    max-height 280ms cubic-bezier(0.4, 0, 0.2, 1),
+    padding-block 280ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[data-shell-animate] .sidebar-collapsed-only {
+  transition:
+    max-height 280ms cubic-bezier(0.4, 0, 0.2, 1),
+    margin-block 280ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 动画中途用户抓住分隔条：立即摘掉所有过渡，拖拽不被拖着走。 */
+[data-shell-animate]:has(> [data-separator="active"]) > [data-panel],
+[data-shell-animate]:has(> [data-separator="active"])
+  :is(.sidebar-expanded-only, .sidebar-collapses, .sidebar-collapsed-only) {
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .surface-interactive,
   .surface-hover,
   .status-live,
-  [data-shell-animate] [data-panel] {
+  [data-shell-animate] > [data-panel],
+  [data-shell-animate] .sidebar-expanded-only,
+  [data-shell-animate] .sidebar-collapses,
+  [data-shell-animate] .sidebar-collapsed-only {
     animation: none;
     transition: none;
   }

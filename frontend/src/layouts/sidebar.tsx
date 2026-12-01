@@ -34,9 +34,9 @@ export function Sidebar() {
         {NAV_GROUPS.map((group, groupIndex) => (
           <div key={group.id} className="flex min-w-0 flex-col gap-1">
             {groupIndex > 0 ? (
-              <Separator className="sidebar-collapsed-only mx-auto my-1.5 w-6" />
+              <Separator className="sidebar-collapsed-only mx-auto w-6" />
             ) : null}
-            <p className="sidebar-expanded-only px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
+            <p className="sidebar-expanded-only sidebar-collapses px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
               {t(group.labelKey)}
             </p>
             {group.items
@@ -106,7 +106,7 @@ function SidebarStatus() {
         <span className="sidebar-expanded-only truncate">{label}</span>
       </div>
       {status?.version ? (
-        <span className="sidebar-expanded-only truncate">
+        <span className="sidebar-expanded-only sidebar-collapses truncate">
           {t("shell.rcloneVersion", { version: status.version })}
           {status.mode ? ` · ${t(`overview.mode.${status.mode}`)}` : ""}
         </span>
