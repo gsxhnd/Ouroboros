@@ -5,6 +5,7 @@ import { toast } from "sonner"
 
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
 import { EmptyHint } from "@/components/common/notes"
+import { Stagger } from "@/components/motion/reveal"
 import { SelectField } from "@/components/common/select-field"
 import { StatusChip } from "@/components/common/status-chip"
 import { Badge } from "@/components/ui/badge"
@@ -404,15 +405,19 @@ export function BinarySection() {
               </Button>
             </div>
           )}
-          {downloads.map((download) => (
-            <DownloadRow
-              key={download.id}
-              download={download}
-              disabled={busy}
-              onCancel={() => void cancelDownload(download.id)}
-              onActivate={() => void activateVersion(download.version)}
-            />
-          ))}
+          {downloads.length > 0 ? (
+            <Stagger>
+              {downloads.map((download) => (
+                <DownloadRow
+                  key={download.id}
+                  download={download}
+                  disabled={busy}
+                  onCancel={() => void cancelDownload(download.id)}
+                  onActivate={() => void activateVersion(download.version)}
+                />
+              ))}
+            </Stagger>
+          ) : null}
         </CardContent>
       </Card>
 

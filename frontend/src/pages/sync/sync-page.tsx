@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
+import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
@@ -20,7 +21,7 @@ import {
 import { ActiveJobRow } from "@/components/sync/job-rows"
 import { SyncCharts } from "@/components/sync/sync-charts"
 import { TaskCard } from "@/components/sync/task-card"
-import { Stagger } from "@/components/motion/reveal"
+import { MOTION_EASE, Stagger } from "@/components/motion/reveal"
 import { bisyncNeedsResync } from "@/lib/sync/labels"
 import { useRunsStore } from "@/stores/runs-store"
 import { call } from "@/lib/http/client"
@@ -35,6 +36,7 @@ import {
 export function SyncPage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const reducedMotion = useReducedMotion()
   const tasks = useSyncStore((state) => state.tasks)
   const loaded = useSyncStore((state) => state.loaded)
   const jobs = useSyncStore((state) => state.jobs)
@@ -148,20 +150,39 @@ export function SyncPage() {
         <SyncCharts tasks={tasks} jobs={jobs} />
       ) : null}
 
-      {activeJobs.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <SectionHeading title={t("sync.activeJobs")} />
-          <Stagger>
-            {activeJobs.map((job) => (
-              <ActiveJobRow
-                key={job.id}
-                job={job}
-                onStop={() => void stopJob(job.id)}
-              />
-            ))}
-          </Stagger>
-        </section>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {activeJobs.length > 0 ? (
+          <motion.section
+            key="sync-active-jobs"
+            className="flex flex-col gap-3 overflow-hidden"
+            initial={
+              reducedMotion ? false : { opacity: 0, height: 0, marginTop: -24 }
+            }
+            animate={{ opacity: 1, height: "auto", marginTop: 0 }}
+            exit={
+              reducedMotion
+                ? undefined
+                : { opacity: 0, height: 0, marginTop: -24 }
+            }
+            transition={{
+              height: { duration: 0.26, ease: MOTION_EASE },
+              marginTop: { duration: 0.26, ease: MOTION_EASE },
+              opacity: { duration: 0.2, ease: "easeOut" },
+            }}
+          >
+            <SectionHeading title={t("sync.activeJobs")} />
+            <Stagger>
+              {activeJobs.map((job) => (
+                <ActiveJobRow
+                  key={job.id}
+                  job={job}
+                  onStop={() => void stopJob(job.id)}
+                />
+              ))}
+            </Stagger>
+          </motion.section>
+        ) : null}
+      </AnimatePresence>
 
       <section className="flex flex-col gap-3">
         <SectionHeading title={t("sync.taskList")} />

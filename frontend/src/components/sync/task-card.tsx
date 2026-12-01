@@ -12,6 +12,7 @@ import {
 import { EndpointPair } from "@/components/common/endpoint-pair"
 import { StatusChip } from "@/components/common/status-chip"
 import { SwitchField } from "@/components/common/switch-field"
+import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -123,7 +124,9 @@ export function TaskCard({
           </span>
         </div>
 
-        {running && job ? <JobProgress job={job} /> : null}
+        <Collapse open={running}>
+          {job ? <JobProgress job={job} /> : null}
+        </Collapse>
       </CardContent>
       <CardFooter
         className="flex-wrap gap-2"

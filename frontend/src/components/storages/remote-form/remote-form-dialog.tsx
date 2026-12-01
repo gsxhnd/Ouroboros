@@ -4,6 +4,7 @@ import { ChevronDownIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { EmptyHint } from "@/components/common/notes"
+import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -295,18 +296,21 @@ export function RemoteFormDialog({
                       {t("remotes.advanced")}
                       <Badge variant="outline">{advanced.length}</Badge>
                     </Button>
-                    {advancedOpen
-                      ? advanced.map((option) => (
-                          <OptionControl
-                            key={option.name}
-                            option={option}
-                            provider={providerValue}
-                            value={form.values[option.name]}
-                            editing={Boolean(form.editing)}
-                            onChange={(value) => setValue(option.name, value)}
-                          />
-                        ))
-                      : null}
+                    <Collapse
+                      open={advancedOpen}
+                      className="flex flex-col gap-3"
+                    >
+                      {advanced.map((option) => (
+                        <OptionControl
+                          key={option.name}
+                          option={option}
+                          provider={providerValue}
+                          value={form.values[option.name]}
+                          editing={Boolean(form.editing)}
+                          onChange={(value) => setValue(option.name, value)}
+                        />
+                      ))}
+                    </Collapse>
                   </div>
                 ) : null}
               </FieldGroup>

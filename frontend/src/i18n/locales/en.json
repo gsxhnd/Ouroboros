@@ -407,13 +407,15 @@
     "download": "Download",
     "noVersions": "No versions available",
     "shortcutsTitle": "Keyboard shortcuts",
-    "shortcutsDescription": "Active while an Ourboros window is focused. Use a format like CmdOrCtrl+Shift+O. Leave blank to restore the default.",
+    "shortcutsDescription": "Click a row and press the new combination to record it (Esc cancels). ⌘ on macOS maps to Ctrl on other platforms. Reset falls back to the default.",
     "shortcutActions": {
       "show_main": "Open main window",
       "toggle_panel": "Show / hide tray panel",
       "toggle_rclone": "Start / stop rclone",
       "quit": "Quit Ourboros"
     },
+    "shortcutRecording": "Press the new combination…",
+    "shortcutDefault": "Default",
     "shortcutReset": "Reset",
     "saveShortcuts": "Save shortcuts",
     "shortcutsSaved": "Shortcuts saved",

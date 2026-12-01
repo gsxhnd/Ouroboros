@@ -20,7 +20,6 @@ const item = {
     transition: { duration: 0.28, ease: MOTION_EASE },
   },
 }
-
 /**
  * 设置子路由共用同一个外壳，切换分区时不重播整页动画，
  * 分区指示条才能在导航项之间滑动。
@@ -69,7 +68,11 @@ export function PageTransition({ children }: { children: ReactNode }) {
   )
 }
 
-/** 列表第一次出现时逐项升起。之后增删不再重播整列。 */
+/**
+ * 列表首次出现时逐项升起；之后由 AnimatePresence 接管增删——
+ * 新增的项立即升起，删除的项折叠淡出，下面的内容跟着滑上来，
+ * 不再整列重播，也不会瞬间跳动。
+ */
 export function Stagger({
   children,
   className,
@@ -89,9 +92,108 @@ export function Stagger({
       animate="show"
       variants={{ show: { transition: { staggerChildren: 0.045 } } }}
     >
-      {Children.map(children, (child) =>
-        child ? <motion.div variants={item}>{child}</motion.div> : null
-      )}
+      <AnimatePresence>
+        {Children.map(children, (child) =>
+          child ? (
+            <motion.div
+              variants={item}
+              // 显式 initial 让后加入的项也从隐藏升起（首帧由父级编排逐项延迟）。
+              initial={{ opacity: 0, y: 8 }}
+              exit={{
+                opacity: 0,
+                height: 0,
+                // 容器用 gap-3 撑开间距；折叠时同时吃掉上面的 12px，
+                // 收起后不留残缝。overflow 收起期间才裁剪内容。
+                marginTop: -12,
+                overflow: "hidden",
+                transition: {
+                  height: { duration: 0.26, ease: MOTION_EASE },
+                  marginTop: { duration: 0.26, ease: MOTION_EASE },
+                  opacity: { duration: 0.16, ease: "easeOut" },
+                },
+              }}
+            >
+              {child}
+            </motion.div>
+          ) : null
+        )}
+      </AnimatePresence>
+    </motion.div>
+  )
+}
+
+/**
+ * 展开收起的高度动画：内容出现时从 0 平滑推开，消失时折叠回去，
+ * 下面的内容跟着滑动而不是瞬间跳动。裁剪通过 ref 在动画开始/结束时
+ * 挂上和摘掉，静止时不裁剪，输入框的焦点圈不会被切掉。
+ */
+export function Collapse({
+  open,
+  children,
+  className,
+}: {
+  open: boolean
+  children: ReactNode
+  className?: string
+}) {
+  const reduced = useReducedMotion()
+  const ref = useRef<HTMLDivElement>(null)
+
+  const clip = () => {
+    if (ref.current) {
+      ref.current.style.overflow = "hidden"
+    }
+  }
+  const unclip = () => {
+    if (ref.current) {
+      ref.current.style.overflow = ""
+    }
+  }
+
+  if (reduced) {
+    return open ? <div className={className}>{children}</div> : null
+  }
+  return (
+    <AnimatePresence initial={false}>
+      {open ? (
+        <motion.div
+          key="content"
+          ref={ref}
+          className={className}
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.26, ease: MOTION_EASE }}
+          onAnimationStart={clip}
+          onAnimationComplete={unclip}
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  )
+}
+
+/** 数据到达后整块内容淡入升起（null → 有），不做逐项编排。 */
+export function Appear({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  const reduced = useReducedMotion()
+  if (reduced) {
+    return <div className={className}>{children}</div>
+  }
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.32, ease: MOTION_EASE }}
+    >
+      {children}
     </motion.div>
   )
 }

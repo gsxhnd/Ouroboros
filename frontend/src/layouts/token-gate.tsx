@@ -25,6 +25,22 @@ export function TokenGate() {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [token, setToken] = useState("")
+  // 认证通过后不立刻卸载，让对话框的 CSS 退场动画播完再消失。
+  const [closing, setClosing] = useState(false)
+  const [prevRequired, setPrevRequired] = useState(required)
+  if (prevRequired !== required) {
+    // 渲染期间同步派生（与 app-shell 处理抽屉的方式一致）。
+    setPrevRequired(required)
+    setClosing(!required)
+  }
+
+  useEffect(() => {
+    if (required) {
+      return
+    }
+    const timer = window.setTimeout(() => setClosing(false), 240)
+    return () => window.clearTimeout(timer)
+  }, [required])
 
   useEffect(() => {
     if (required && !getAuthToken()) {
@@ -33,7 +49,7 @@ export function TokenGate() {
     }
   }, [required])
 
-  if (!required) {
+  if (!required && !closing) {
     return null
   }
 
@@ -44,7 +60,7 @@ export function TokenGate() {
   }
 
   return (
-    <Dialog open onOpenChange={() => undefined}>
+    <Dialog open={required} onOpenChange={() => undefined}>
       <DialogContent className="w-[min(92vw,24rem)]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

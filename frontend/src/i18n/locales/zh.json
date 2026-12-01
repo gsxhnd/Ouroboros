@@ -400,13 +400,15 @@
     "download": "下载",
     "noVersions": "没有可用的版本",
     "shortcutsTitle": "快捷键",
-    "shortcutsDescription": "应用处于前台（任一 Ourboros 窗口获得焦点）时生效。格式如 CmdOrCtrl+Shift+O，留空恢复默认。",
+    "shortcutsDescription": "点击一行后按下新的组合键即可录制（Esc 取消）。macOS 的 ⌘ 在其他平台等同 Ctrl。恢复默认将清除自定义值。",
     "shortcutActions": {
       "show_main": "打开主窗口",
       "toggle_panel": "显示 / 隐藏托盘面板",
       "toggle_rclone": "启动 / 停止 rclone",
       "quit": "退出 Ourboros"
     },
+    "shortcutRecording": "按下新的组合键…",
+    "shortcutDefault": "默认",
     "shortcutReset": "恢复默认",
     "saveShortcuts": "保存快捷键",
     "shortcutsSaved": "快捷键已保存",

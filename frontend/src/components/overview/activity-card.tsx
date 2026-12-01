@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart"
-import { CountUp } from "@/components/motion/reveal"
+import { Appear, CountUp } from "@/components/motion/reveal"
 import {
   Card,
   CardContent,
@@ -76,27 +76,31 @@ export function ActivityCard() {
   ).length
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("overview.pulseTitle")}</CardTitle>
-        <CardDescription>{t("overview.pulseDescription")}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        <dl className="grid grid-cols-3 gap-3">
-          <Stat label={t("overview.statTasks")} value={pulse.tasks.length} />
-          <Stat label={t("overview.statRunning")} value={running} />
-          <Stat label={t("overview.statMounted")} value={mounted} />
-        </dl>
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">{t("overview.outcomesTitle")}</h3>
-          <DonutChart
-            slices={slices}
-            centerLabel={t("overview.outcomesTitle")}
-            empty={t("overview.outcomesEmpty")}
-          />
-        </div>
-      </CardContent>
-    </Card>
+    <Appear>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("overview.pulseTitle")}</CardTitle>
+          <CardDescription>{t("overview.pulseDescription")}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-5">
+          <dl className="grid grid-cols-3 gap-3">
+            <Stat label={t("overview.statTasks")} value={pulse.tasks.length} />
+            <Stat label={t("overview.statRunning")} value={running} />
+            <Stat label={t("overview.statMounted")} value={mounted} />
+          </dl>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium">
+              {t("overview.outcomesTitle")}
+            </h3>
+            <DonutChart
+              slices={slices}
+              centerLabel={t("overview.outcomesTitle")}
+              empty={t("overview.outcomesEmpty")}
+            />
+          </div>
+        </CardContent>
+      </Card>
+    </Appear>
   )
 }
 

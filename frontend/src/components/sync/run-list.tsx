@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronDownIcon } from "lucide-react"
 
 import { StatusChip } from "@/components/common/status-chip"
+import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { locatorLabel, operationLabel, triggerLabel } from "@/lib/sync/labels"
@@ -118,7 +119,9 @@ export function RunRow({
             aria-hidden
           />
         </button>
-        {expanded ? <RunDetail run={run} /> : null}
+        <Collapse open={expanded}>
+          <RunDetail run={run} />
+        </Collapse>
       </CardContent>
     </Card>
   )

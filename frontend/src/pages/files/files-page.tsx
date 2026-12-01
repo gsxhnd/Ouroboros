@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { motion, useReducedMotion } from "motion/react"
 import {
   ChevronRightIcon,
   CornerLeftUpIcon,
@@ -18,6 +19,7 @@ import {
   type TransferState,
 } from "@/components/files/dialogs"
 import { FileTable, type SortKey } from "@/components/files/file-table"
+import { MOTION_EASE } from "@/components/motion/reveal"
 import { PageContainer, PageHeader } from "@/components/common/page-header"
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
 import { SelectField } from "@/components/common/select-field"
@@ -47,6 +49,7 @@ import { cn } from "cn"
 
 export function FilesPage() {
   const { t } = useTranslation()
+  const reducedMotion = useReducedMotion()
   const [remotes, setRemotes] = useState<RemoteInfo[]>([])
   const [fsKind, setFsKind] = useState<"remote" | "local">("remote")
   const [remoteName, setRemoteName] = useState("")
@@ -410,8 +413,11 @@ export function FilesPage() {
                   {t("files.root")}
                 </Button>
                 {crumbs.map((crumb, index) => (
-                  <span
+                  <motion.span
                     key={crumbs.slice(0, index + 1).join("/")}
+                    initial={reducedMotion ? false : { opacity: 0, x: -6 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.18, ease: MOTION_EASE }}
                     className="flex shrink-0 items-center gap-1"
                   >
                     <ChevronRightIcon className="size-3.5 shrink-0" />
@@ -428,13 +434,16 @@ export function FilesPage() {
                     >
                       {crumb}
                     </Button>
-                  </span>
+                  </motion.span>
                 ))}
               </>
             ) : (
               localCrumbs.map((crumb, index) => (
-                <span
+                <motion.span
                   key={crumb.path}
+                  initial={reducedMotion ? false : { opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.18, ease: MOTION_EASE }}
                   className="flex shrink-0 items-center gap-1"
                 >
                   {index > 0 ? (
@@ -451,7 +460,7 @@ export function FilesPage() {
                   >
                     {crumb.name}
                   </Button>
-                </span>
+                </motion.span>
               ))
             )}
           </div>
@@ -468,41 +477,53 @@ export function FilesPage() {
           </InputGroup>
         </div>
         <Separator />
-        {loading && items.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-4 py-16 text-sm text-muted-foreground">
-            <Spinner />
-            {t("files.loading")}
-          </div>
-        ) : visibleItems.length === 0 ? (
-          <p className="px-4 py-16 text-center text-sm text-pretty text-muted-foreground">
-            {items.length === 0 ? t("files.empty") : t("files.noMatches")}
-          </p>
-        ) : (
-          <FileTable
-            items={visibleItems}
-            sortKey={sortKey}
-            sortDir={sortDir}
-            onToggleSort={toggleSort}
-            onEnterDir={enterDir}
-            onDownload={(item) => void downloadItem(item)}
-            onRename={(item) => setRename({ item, name: itemName(item) })}
-            onCopy={(item) =>
-              setTransfer({
-                kind: "copy",
-                item,
-                target: fsKind === "remote" ? remoteName : "",
-              })
-            }
-            onMove={(item) =>
-              setTransfer({
-                kind: "move",
-                item,
-                target: fsKind === "remote" ? "" : remotePath,
-              })
-            }
-            onDelete={(item) => setDeleteTarget(item)}
-          />
-        )}
+        {/* 目录切换时整块淡入；排序、过滤不换 key，保持即时反馈。 */}
+        <motion.div
+          key={
+            fsKind === "remote"
+              ? `${remoteName}:${remotePath}`
+              : `local:${localPath}`
+          }
+          initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.2, ease: MOTION_EASE }}
+        >
+          {loading && items.length === 0 ? (
+            <div className="flex items-center justify-center gap-2 px-4 py-16 text-sm text-muted-foreground">
+              <Spinner />
+              {t("files.loading")}
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <p className="px-4 py-16 text-center text-sm text-pretty text-muted-foreground">
+              {items.length === 0 ? t("files.empty") : t("files.noMatches")}
+            </p>
+          ) : (
+            <FileTable
+              items={visibleItems}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onToggleSort={toggleSort}
+              onEnterDir={enterDir}
+              onDownload={(item) => void downloadItem(item)}
+              onRename={(item) => setRename({ item, name: itemName(item) })}
+              onCopy={(item) =>
+                setTransfer({
+                  kind: "copy",
+                  item,
+                  target: fsKind === "remote" ? remoteName : "",
+                })
+              }
+              onMove={(item) =>
+                setTransfer({
+                  kind: "move",
+                  item,
+                  target: fsKind === "remote" ? "" : remotePath,
+                })
+              }
+              onDelete={(item) => setDeleteTarget(item)}
+            />
+          )}
+        </motion.div>
       </Card>
 
       <MkdirDialog

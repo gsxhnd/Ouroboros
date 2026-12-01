@@ -48,12 +48,15 @@ export function StatusChip({ status }: { status: string | null }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors duration-200",
         TONE_CLASS[tone]
       )}
     >
       <span
-        className={cn("size-1.5 rounded-full", DOT_CLASS[tone])}
+        className={cn(
+          "size-1.5 rounded-full transition-colors duration-200",
+          DOT_CLASS[tone]
+        )}
         aria-hidden
       />
       {t(`status.${status}`, { defaultValue: status })}

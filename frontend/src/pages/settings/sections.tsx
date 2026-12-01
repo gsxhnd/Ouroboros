@@ -1,6 +1,14 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { RefreshCcwIcon, SaveIcon } from "lucide-react"
+import {
+  AppWindowIcon,
+  LogOutIcon,
+  PanelRightIcon,
+  PowerIcon,
+  RefreshCcwIcon,
+  RotateCcwIcon,
+  SaveIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -12,16 +20,31 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
+import {
+  Command,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
+import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { SwitchField } from "@/components/common/switch-field"
 import { useSettingsDocument } from "@/hooks/use-settings"
 import { formatTime } from "@/lib/format"
+import { isMacOs } from "@/lib/platform"
+import {
+  acceleratorChips,
+  acceleratorFromEvent,
+  modifierTokens,
+} from "@/lib/settings/accelerator"
 import type {
   SettingsDocument,
   SettingsPatchBody,
   ShortcutAction,
 } from "@/lib/types"
+import { cn } from "cn"
 
 /** 与 internal/settings 中的 DefaultShortcuts 保持一致。 */
 const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
@@ -32,6 +55,14 @@ const DEFAULT_SHORTCUTS: Record<ShortcutAction, string> = {
 }
 
 const SHORTCUT_ACTIONS = Object.keys(DEFAULT_SHORTCUTS) as ShortcutAction[]
+
+/** 各动作在命令式列表里的图标。 */
+const ACTION_ICONS = {
+  show_main: AppWindowIcon,
+  toggle_panel: PanelRightIcon,
+  toggle_rclone: PowerIcon,
+  quit: LogOutIcon,
+} as const
 
 /** 文档未就绪时的占位卡片，设置页各分区共用。 */
 export function SettingsLoading() {
@@ -161,6 +192,11 @@ export function ShortcutsSection() {
   )
 }
 
+/**
+ * 快捷键设置：命令面板风格的列表 + 按键芯片展示，点击行进入录制，
+ * 按下组合键即完成输入（Esc 取消）。状态只存「自定义覆盖」，
+ * 空值表示跟随默认；展示时用默认值补齐。
+ */
 function ShortcutsForm({
   document,
   onPatch,
@@ -169,20 +205,61 @@ function ShortcutsForm({
   onPatch: (body: SettingsPatchBody) => Promise<SettingsDocument>
 }) {
   const { t } = useTranslation()
-  const [shortcuts, setShortcuts] = useState<Record<ShortcutAction, string>>(
-    () => ({ ...DEFAULT_SHORTCUTS, ...document.shortcuts })
-  )
+  const [overrides, setOverrides] = useState<
+    Partial<Record<ShortcutAction, string>>
+  >(() => ({ ...document.shortcuts }))
+  const [recording, setRecording] = useState<ShortcutAction | null>(null)
+  // 录制中按住的修饰键，实时渲染成按键芯片。
+  const [held, setHeld] = useState<string[]>([])
+
+  // 录制期间在 window 捕获阶段拦截按键：既避免触发命令面板（⌘K）等
+  // 应用快捷键，也让组合键到不了表单输入框。Esc 取消。
+  useEffect(() => {
+    if (!recording) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === "Escape") {
+        setRecording(null)
+        setHeld([])
+        return
+      }
+      const accelerator = acceleratorFromEvent(event, isMacOs)
+      if (accelerator) {
+        setOverrides((current) => ({ ...current, [recording]: accelerator }))
+        setRecording(null)
+        setHeld([])
+        return
+      }
+      // 修饰键：只更新按住提示，等待完成键。
+      setHeld(modifierTokens(event, isMacOs))
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      setHeld(modifierTokens(event, isMacOs))
+    }
+    window.addEventListener("keydown", onKeyDown, true)
+    window.addEventListener("keyup", onKeyUp, true)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true)
+      window.removeEventListener("keyup", onKeyUp, true)
+    }
+  }, [recording])
+
+  const startRecording = (action: ShortcutAction) => {
+    setHeld([])
+    // 再点一次同一行 = 取消录制。
+    setRecording((current) => (current === action ? null : action))
+  }
 
   const resetShortcut = (action: ShortcutAction) =>
-    setShortcuts((current) => ({
-      ...current,
-      [action]: DEFAULT_SHORTCUTS[action],
-    }))
+    setOverrides((current) => ({ ...current, [action]: "" }))
 
   const save = async () => {
     const body: Partial<Record<ShortcutAction, string>> = {}
     for (const action of SHORTCUT_ACTIONS) {
-      body[action] = shortcuts[action].trim() || ""
+      body[action] = (overrides[action] ?? "").trim() || ""
     }
     try {
       await onPatch({ shortcuts: body })
@@ -199,40 +276,82 @@ function ShortcutsForm({
         <CardDescription>{t("settings.shortcutsDescription")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {SHORTCUT_ACTIONS.map((action) => (
-          <div key={action} className="flex flex-wrap items-end gap-2">
-            <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-              <Label htmlFor={`shortcut-${action}`}>
-                {t(`settings.shortcutActions.${action}`)}
-              </Label>
-              <Input
-                id={`shortcut-${action}`}
-                className="font-mono"
-                value={shortcuts[action]}
-                placeholder={DEFAULT_SHORTCUTS[action]}
-                onChange={(event) =>
-                  setShortcuts((current) => ({
-                    ...current,
-                    [action]: event.target.value,
-                  }))
-                }
-              />
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={shortcuts[action] === DEFAULT_SHORTCUTS[action]}
-              onClick={() => resetShortcut(action)}
-            >
-              {t("settings.shortcutReset")}
-            </Button>
-          </div>
-        ))}
+        <Command className="ring-1 ring-foreground/10">
+          <CommandList>
+            <CommandGroup>
+              {SHORTCUT_ACTIONS.map((action) => {
+                const Icon = ACTION_ICONS[action]
+                const override = overrides[action] ?? ""
+                const effective = override || DEFAULT_SHORTCUTS[action]
+                return (
+                  <CommandItem
+                    key={action}
+                    value={action}
+                    onSelect={() => startRecording(action)}
+                    className={cn(
+                      recording === action && "bg-muted text-foreground"
+                    )}
+                  >
+                    <Icon className="text-muted-foreground" />
+                    <span className="flex-1 truncate">
+                      {t(`settings.shortcutActions.${action}`)}
+                    </span>
+                    {recording === action ? (
+                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                        {held.length > 0 ? (
+                          <KbdGroup>
+                            {held.map((token) => (
+                              <Kbd key={token}>{token}</Kbd>
+                            ))}
+                          </KbdGroup>
+                        ) : null}
+                        {t("settings.shortcutRecording")}
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1.5">
+                        {override ? null : (
+                          <Badge
+                            variant="outline"
+                            className="font-normal text-muted-foreground"
+                          >
+                            {t("settings.shortcutDefault")}
+                          </Badge>
+                        )}
+                        <KbdGroup>
+                          {acceleratorChips(effective, isMacOs).map((token) => (
+                            <Kbd key={token}>{token}</Kbd>
+                          ))}
+                        </KbdGroup>
+                        {override ? (
+                          <Button
+                            size="icon-xs"
+                            variant="ghost"
+                            aria-label={t("settings.shortcutReset")}
+                            title={t("settings.shortcutReset")}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              resetShortcut(action)
+                            }}
+                          >
+                            <RotateCcwIcon />
+                          </Button>
+                        ) : null}
+                      </span>
+                    )}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
         <div className="flex items-center gap-2">
           <Button size="sm" onClick={() => void save()}>
             <SaveIcon data-icon="inline-start" />
             {t("settings.saveShortcuts")}
           </Button>
+          <span className="text-xs text-muted-foreground">
+            {t("settings.updatedAt", { time: formatTime(document.updated_at) })}
+          </span>
         </div>
         <p className="text-xs text-muted-foreground">
           {t("settings.shortcutsHint")}
