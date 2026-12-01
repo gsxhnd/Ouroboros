@@ -31,7 +31,7 @@
     "mounts": "挂载",
     "mountsHint": "把 remote 目录挂到本地文件夹。",
     "settings": "设置",
-    "settingsHint": "endpoint 与 rclone 配置",
+    "settingsHint": "连接参数、rclone 二进制、快捷键与运行环境",
     "api": "接口演示",
     "storages": "存储"
   },
@@ -355,7 +355,7 @@
   },
   "settings": {
     "loading": "设置加载中…",
-    "categories": "设置分类",
+    "categories": "设置分区",
     "sections": {
       "connection": "连接",
       "binary": "rclone 二进制",

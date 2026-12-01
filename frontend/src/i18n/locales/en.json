@@ -31,7 +31,7 @@
     "mounts": "Mounts",
     "mountsHint": "Mount a remote directory onto a local folder.",
     "settings": "Settings",
-    "settingsHint": "endpoint and rclone config",
+    "settingsHint": "Connection, rclone binary, shortcuts and runtime",
     "api": "API playground",
     "storages": "Storage"
   },
@@ -362,7 +362,7 @@
   },
   "settings": {
     "loading": "Loading settings…",
-    "categories": "Settings categories",
+    "categories": "Settings sections",
     "sections": {
       "connection": "Connection",
       "binary": "rclone binary",

@@ -170,6 +170,14 @@
   }
 }
 
+/* 横向滚动但不想露出滚动条的容器（命令列表、设置分区 Tab）：能力保留，条隐藏。 */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* d3 坐标轴画在 SVG 属性上，文字和网格用这里盖掉默认的黑色。 */
 .chart .tick text {
   fill: var(--muted-foreground);
