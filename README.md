@@ -1,21 +1,13 @@
 # Ourboros
 
-Ourboros 是 rclone 的 Web UI：托管或连接 rclone RC，在浏览器里浏览 remote、管理传输。服务是一个 Go 进程；桌面端用 Wails 打开同一个 HTTP 服务。
-
-两种运行模式共用一套代码：
-
-- **server 模式**（`cmd/ourboros`）：纯 HTTP 服务，适合浏览器访问与 Docker / NAS 部署，全平台交叉编译（Windows / macOS / Linux，arm64 + amd64）。
-- **GUI 模式**（`cmd/desktop`）：Wails 桌面窗口 + 系统托盘，业务仍走同一个 HTTP 服务。
+Ourboros 是 rclone 的 Web UI：托管或连接 rclone RC，在浏览器里浏览 remote、管理传输。服务是一个 Go 进程，纯 HTTP 服务，适合浏览器访问与 Docker / NAS 部署，全平台交叉编译（Windows / macOS / Linux，arm64 + amd64）。
 
 ## 开发
 
 工具链：Go 1.26、Node 24（见 `mise.toml`）。
 
 ```bash
-# 桌面开发（GUI 模式）：Vite HMR + .go 变更自动重建重启
-task dev
-
-# 浏览器开发（server 模式）：Go API(8080) + Vite(1420) 并行
+# 浏览器开发：Go API(8080) + Vite(1420) 并行
 task dev:server
 ```
 
@@ -34,9 +26,7 @@ cd frontend && npm run build
 go run ./cmd/ourboros server --webui ./frontend/dist
 ```
 
-## Docker（server 模式）
-
-开发环境用 compose 直接跑源码：
+## Docker（server 模式）开发环境用 compose 直接跑源码：
 
 ```bash
 OURBOROS_TOKEN=your-token docker compose -f docker-compose.dev.yml up
@@ -44,28 +34,40 @@ OURBOROS_TOKEN=your-token docker compose -f docker-compose.dev.yml up
 
 服务绑定 `0.0.0.0`（端口映射需要），因此必须配置 token：浏览器首次打开时在令牌输入门里粘贴同一个值。宿主机上配合 `task dev:web` 即可在浏览器里开发、后端跑在容器里；容器内没有 rclone 时服务照常启动，rclone 相关操作返回未就绪状态。
 
-发布镜像（构建阶段）：
+发布镜像由 GitHub Actions 构建：`.github/workflows/release.docker.yml` 在 tag 推送（`v*`）或手动触发时编译前端与 Go 服务、从官网 `downloads.rclone.org` 下载 rclone 并用同目录的 `SHA256SUMS` 校验，再推送 `ghcr.io/gsxhnd/ourboros`（`linux/amd64` + `linux/arm64`）。根目录 `Dockerfile` 不做任何编译，只把 `dist/` 下的产物装进镜像：
 
-```bash
-docker build -t ourboros .
-docker run --rm -p 8080:8080 -e OURBOROS_TOKEN=your-token ourboros
+```text
+dist/web                      frontend 的 npm run build 输出
+dist/linux/<arch>/ourboros   go build ./cmd/ourboros（CGO_ENABLED=0）
+dist/linux/<arch>/rclone     官网发布包里的二进制（已校验）
 ```
 
-## 桌面窗口
+本地复现：按同样布局准备好 `dist/`（步骤与 `docker` job 一致），然后 `docker build -t ourboros .`。
 
-桌面壳负责开窗口、系统托盘与应用菜单，业务仍走 HTTP API。macOS 构建需要 Xcode 命令行工具。
+运行：
 
 ```bash
-cd frontend && npm run build
-go run ./cmd/desktop --webui ./frontend/dist
+docker run -d --name ourboros -p 8080:8080 \
+  -e OURBOROS_TOKEN=your-token \
+  -v ourboros-app:/app \
+  ghcr.io/gsxhnd/ourboros:latest
 ```
 
-- macOS 上隐藏原生标题栏（保留“红绿灯”按钮），顶部栏可拖动窗口，双击可缩放。
-- 点击窗口红色关闭按钮会隐藏到系统托盘，rclone 服务继续在后台运行；托盘左键点击唤回窗口。
-- 托盘菜单可以：查看 rclone 状态并启动 / 停止；逐个连接开关挂载（已挂载的打勾）；查看运行中的同步任务并一键停止；切换开机自启动。
-- 退出（托盘“退出”、⌘Q、Ctrl+C 或 SIGTERM）会先卸载所有挂载，再停止 rclone，不会留下残留的挂载点或子进程。
+- 浏览器打开 `http://127.0.0.1:8080`，在令牌输入门里粘贴同一个 token；没有 token 时服务拒绝启动。
+- 工作目录是 `/app`，也是唯一需要持久化的目录，挂一个卷即可：
 
-Linux 桌面依赖 GTK4 和 WebKitGTK 6.0。Windows 使用 WebView2。
+  | 路径 | 内容 |
+  |------|------|
+  | `/app/data` | 工作区、设置、运行历史、托管的 rclone 版本 |
+  | `/app/logs` | 进程日志 `ourboros.log` |
+  | `/app/rclone.conf` | rclone 配置；可以直接把自己现成的配置文件挂到这里 |
+
+- 程序本身在 `/app` 之外（`/usr/local/bin/ourboros`、`/usr/local/bin/rclone`、`/usr/local/share/ourboros/web`），所以把 `/app` 整个绑定挂载不会遮住程序。
+- 镜像以非 root 用户（uid/gid 65532）运行。命名卷会自动带上正确的属主；绑定宿主机目录时需要保证该目录对这个用户可写，或用 `--user` 指定其他 uid。
+- 换端口直接覆盖 CMD：`docker run ourboros --host 0.0.0.0 --port 9090`。
+- 时区用 `-e TZ=Asia/Shanghai` 设置，同步任务的 cron 调度按此时区运行。
+- `/mounts` 挂载功能需要 FUSE：`--privileged`，或 `--cap-add SYS_ADMIN --device /dev/fuse`；挂载点必须是容器内可见的目录（通常是绑定挂载进来的）。
+- 升级 rclone：改 `release.docker.yml` 里的 `RCLONE_VERSION`，不要在构建时拉 latest。
 
 ## 常用参数
 

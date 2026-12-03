@@ -1,0 +1,111 @@
+name: Release Docker
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+# server 镜像：go server + web + 预下载的 rclone，推送到 ghcr.io/gsxhnd/ourboros。
+# 这里准备好 dist/ 里的全部产物，根目录 Dockerfile 只负责复制。
+# tag 推送（v*）产出 <版本> + latest，手动触发产出 <分支或 tag> + sha-<短哈希>。
+
+jobs:
+  docker:
+    name: Docker image
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      # 镜像捆绑的 rclone 版本（https://downloads.rclone.org/version.txt）。
+      # 升级只改这里：镜像要可复现，不要在构建时拉 latest。
+      RCLONE_VERSION: v1.76.0
+    steps:
+      - uses: actions/checkout@v4
+
+      # 产物一：前端静态资源 -> dist/web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build web UI
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Stage web UI
+        run: |
+          mkdir -p dist
+          mv frontend/dist dist/web
+
+      # 产物二：Go 服务 -> dist/linux/<arch>/ourboros（交叉编译，不需要 QEMU）
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - name: Build server binaries
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            mkdir -p "dist/linux/${arch}"
+            CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build \
+              -trimpath -buildvcs=false -ldflags="-s -w" \
+              -o "dist/linux/${arch}/ourboros" ./cmd/ourboros
+          done
+
+      # 产物三：官网 rclone -> dist/linux/<arch>/rclone，按同目录 SHA256SUMS 校验。
+      # 不经过发行版包管理器，也不存在覆盖系统包管理器安装版本的问题。
+      - name: Stage rclone
+        run: |
+          set -euo pipefail
+          base="https://downloads.rclone.org/${RCLONE_VERSION}"
+          curl -fsSL --retry 3 -o SHA256SUMS "${base}/SHA256SUMS"
+          for arch in amd64 arm64; do
+            dir="rclone-${RCLONE_VERSION}-linux-${arch}"
+            curl -fsSL --retry 3 -o "${dir}.zip" "${base}/${dir}.zip"
+            expected="$(awk -v f="${dir}.zip" '$2 == f { print $1 }' SHA256SUMS)"
+            [ -n "${expected}" ] || { echo "SHA256SUMS has no entry for ${dir}.zip" >&2; exit 1; }
+            echo "${expected}  ${dir}.zip" | sha256sum -c -
+            unzip -q "${dir}.zip" -d "unzip-${arch}"
+            bin="$(find "unzip-${arch}" -type f -name rclone -not -path '*/__MACOSX/*' | head -n 1)"
+            [ -n "${bin}" ] || { echo "no rclone binary inside ${dir}.zip" >&2; exit 1; }
+            mkdir -p "dist/linux/${arch}"
+            cp "${bin}" "dist/linux/${arch}/rclone"
+            chmod 0755 "dist/linux/${arch}/rclone"
+            rm -rf "${dir}" "${dir}.zip" "unzip-${arch}"
+          done
+          rm -f SHA256SUMS
+
+      # QEMU 只服务于 arm64 镜像里 apk add 这类运行时步骤；前端和 Go 都是原生交叉编译。
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      # 暂存的二进制必须能跑：架构放错在这里暴露，而不是等到容器起不来。
+      - name: Verify staged binaries
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            "dist/linux/${arch}/ourboros" version
+            "dist/linux/${arch}/rclone" version | head -n 1
+          done
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          # 关掉 provenance，manifest list 里只留两个真实平台，不出现 unknown/unknown
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

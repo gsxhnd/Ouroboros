@@ -1,0 +1,5 @@
+# Dockerfile 只 COPY dist/ 下的构建产物（由 .github/workflows/release.docker.yml
+# 准备），构建上下文不带任何源码。
+**
+!dist
+!dist/**
