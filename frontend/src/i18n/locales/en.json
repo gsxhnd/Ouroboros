@@ -31,7 +31,7 @@
     "mounts": "Mounts",
     "mountsHint": "Mount a remote directory onto a local folder.",
     "settings": "Settings",
-    "settingsHint": "Connection, rclone binary, shortcuts and runtime",
+    "settingsHint": "Connection, rclone binary and runtime",
     "api": "API playground",
     "storages": "Storage"
   },
@@ -41,29 +41,6 @@
     "tokenLabel": "Token",
     "placeholder": "Paste the access token",
     "submit": "Connect"
-  },
-  "tray": {
-    "running": "rclone running",
-    "stopped": "rclone stopped",
-    "offline": "Service offline",
-    "mounts": "Mounts",
-    "mountedCount_one": "{{count}} mounted",
-    "mountedCount_other": "{{count}} mounted",
-    "noMounts": "No mounts yet. Create one on the Mounts page of the main window.",
-    "mount": "Mount",
-    "unmount": "Unmount",
-    "mountFailed": "Last mount failed",
-    "jobs": "Sync jobs",
-    "runningCount_one": "{{count}} running",
-    "runningCount_other": "{{count}} running",
-    "noJobs": "No running jobs",
-    "stopJob": "Stop",
-    "moreJobs_one": "{{count}} more job",
-    "moreJobs_other": "{{count}} more jobs",
-    "refresh": "Refresh",
-    "openMain": "Open window",
-    "autoStart": "Launch at login",
-    "quit": "Quit"
   },
   "shell": {
     "startRclone": "Start rclone",
@@ -366,7 +343,6 @@
     "sections": {
       "connection": "Connection",
       "binary": "rclone binary",
-      "shortcuts": "Shortcuts",
       "runtime": "Runtime"
     },
     "saved": "Settings saved",
@@ -406,20 +382,6 @@
     "releasesUnavailable": "Start rclone first to fetch the official releases.",
     "download": "Download",
     "noVersions": "No versions available",
-    "shortcutsTitle": "Keyboard shortcuts",
-    "shortcutsDescription": "Click a row and press the new combination to record it (Esc cancels). ⌘ on macOS maps to Ctrl on other platforms. Reset falls back to the default.",
-    "shortcutActions": {
-      "show_main": "Open main window",
-      "toggle_panel": "Show / hide tray panel",
-      "toggle_rclone": "Start / stop rclone",
-      "quit": "Quit Ourboros"
-    },
-    "shortcutRecording": "Press the new combination…",
-    "shortcutDefault": "Default",
-    "shortcutReset": "Reset",
-    "saveShortcuts": "Save shortcuts",
-    "shortcutsSaved": "Shortcuts saved",
-    "shortcutsHint": "Shortcuts only work while an Ourboros window is focused, not in other apps.",
     "cliTitle": "Command-line overrides",
     "cliDescription": "Values that come from the current process command line cannot be changed on this page.",
     "unset": "Not set",

@@ -31,7 +31,7 @@
     "mounts": "挂载",
     "mountsHint": "把 remote 目录挂到本地文件夹。",
     "settings": "设置",
-    "settingsHint": "连接参数、rclone 二进制、快捷键与运行环境",
+    "settingsHint": "连接参数、rclone 二进制与运行环境",
     "api": "接口演示",
     "storages": "存储"
   },
@@ -41,26 +41,6 @@
     "tokenLabel": "令牌",
     "placeholder": "粘贴访问令牌",
     "submit": "连接"
-  },
-  "tray": {
-    "running": "rclone 运行中",
-    "stopped": "rclone 已停止",
-    "offline": "服务离线",
-    "mounts": "挂载",
-    "mountedCount_other": "已挂载 {{count}}",
-    "noMounts": "还没有挂载连接，请在主窗口的“挂载”页创建。",
-    "mount": "挂载",
-    "unmount": "卸载",
-    "mountFailed": "上次挂载失败",
-    "jobs": "同步任务",
-    "runningCount_other": "运行中 {{count}}",
-    "noJobs": "没有运行中的任务",
-    "stopJob": "停止",
-    "moreJobs_other": "还有 {{count}} 个任务",
-    "refresh": "刷新",
-    "openMain": "打开主窗口",
-    "autoStart": "开机时启动",
-    "quit": "退出"
   },
   "shell": {
     "startRclone": "启动 rclone",
@@ -359,7 +339,6 @@
     "sections": {
       "connection": "连接",
       "binary": "rclone 二进制",
-      "shortcuts": "快捷键",
       "runtime": "运行环境"
     },
     "saved": "设置已保存",
@@ -399,20 +378,6 @@
     "releasesUnavailable": "先启动 rclone 才能获取官方发行版列表。",
     "download": "下载",
     "noVersions": "没有可用的版本",
-    "shortcutsTitle": "快捷键",
-    "shortcutsDescription": "点击一行后按下新的组合键即可录制（Esc 取消）。macOS 的 ⌘ 在其他平台等同 Ctrl。恢复默认将清除自定义值。",
-    "shortcutActions": {
-      "show_main": "打开主窗口",
-      "toggle_panel": "显示 / 隐藏托盘面板",
-      "toggle_rclone": "启动 / 停止 rclone",
-      "quit": "退出 Ourboros"
-    },
-    "shortcutRecording": "按下新的组合键…",
-    "shortcutDefault": "默认",
-    "shortcutReset": "恢复默认",
-    "saveShortcuts": "保存快捷键",
-    "shortcutsSaved": "快捷键已保存",
-    "shortcutsHint": "快捷键仅在 Ourboros 窗口处于前台时生效，不会在其他应用中触发。",
     "cliTitle": "命令行覆盖",
     "cliDescription": "下面这些值来自当前进程的命令行参数时，无法通过设置页修改。",
     "unset": "未设置",

@@ -16,9 +16,6 @@ import (
 type Running struct {
 	URL  string
 	Done <-chan struct{}
-	// Services exposes the application use cases so the desktop shell can drive
-	// them directly (for example from the system tray) instead of going over HTTP.
-	Services *service.Services
 }
 
 func start(ctx context.Context, state *app.State, svcs *service.Services, host string, port int, webDir string) (*Running, error) {
@@ -50,5 +47,5 @@ func start(ctx context.Context, state *app.State, svcs *service.Services, host s
 		_ = server.Shutdown(shutdownCtx)
 		state.Close()
 	}()
-	return &Running{URL: "http://" + listener.Addr().String(), Done: done, Services: svcs}, nil
+	return &Running{URL: "http://" + listener.Addr().String(), Done: done}, nil
 }

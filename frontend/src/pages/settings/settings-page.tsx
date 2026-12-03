@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { NavLink, Outlet } from "react-router"
-import { BinaryIcon, CableIcon, CommandIcon, ServerIcon } from "lucide-react"
+import { BinaryIcon, CableIcon, ServerIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/common/page-header"
 import { ActivePill } from "@/components/motion/reveal"
@@ -19,11 +19,6 @@ const SECTIONS = [
     icon: BinaryIcon,
   },
   {
-    path: "shortcuts",
-    labelKey: "settings.sections.shortcuts",
-    icon: CommandIcon,
-  },
-  {
     path: "runtime",
     labelKey: "settings.sections.runtime",
     icon: ServerIcon,
@@ -33,7 +28,7 @@ const SECTIONS = [
 /**
  * 设置页布局：页头下的一行分区 Tab（下划线滑块跟着 ActivePill 滑动），
  * 不再嵌一张卡片式侧栏，避免和主侧边栏叠成两层。右侧内容区由
- * <Outlet /> 渲染 connection / binary / shortcuts / runtime。
+ * <Outlet /> 渲染 connection / binary / runtime。
  */
 export function SettingsPage() {
   const { t } = useTranslation()

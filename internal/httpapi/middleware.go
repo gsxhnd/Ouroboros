@@ -12,7 +12,7 @@ import (
 // (--auth-token set). The token comes from the Authorization: Bearer header,
 // with an access_token query fallback for EventSource, which cannot set
 // headers. Comparison is constant-time. With an empty token the middleware is
-// a passthrough, keeping desktop and local-browser behavior unchanged.
+// a passthrough, keeping local-browser behavior unchanged.
 func withAuth(token string, origins []string, next http.Handler) http.Handler {
 	if token == "" {
 		return next

@@ -8,7 +8,6 @@ const (
 	NameJob      = "job"
 	NameMount    = "mount"
 	NameDownload = "download"
-	NameSettings = "settings"
 )
 
 type Event struct {

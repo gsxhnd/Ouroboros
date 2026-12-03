@@ -36,7 +36,6 @@ func Discover() string {
 	parent := filepath.Dir(exe)
 	candidates := []string{
 		filepath.Join(parent, "web"),
-		filepath.Join(parent, "..", "Resources", "web"),
 		filepath.Join(parent, "..", "share", "ourboros", "web"),
 	}
 	for _, candidate := range candidates {

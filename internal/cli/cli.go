@@ -49,12 +49,6 @@ func Parse(args []string) (Command, error) {
 			return Command{}, err
 		}
 		return Command{Name: "server", Server: server}, nil
-	case "desktop":
-		server, err := ParseServerArgs(args[1:])
-		if err != nil {
-			return Command{}, err
-		}
-		return Command{Name: "desktop", Server: server}, nil
 	default:
 		if strings.HasPrefix(args[0], "-") {
 			server, err := ParseServerArgs(args)

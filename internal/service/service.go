@@ -1,5 +1,5 @@
 // Package service contains application use cases, independently of any
-// transport. HTTP handlers and the desktop shell both enter through Services.
+// transport. HTTP handlers enter through Services.
 package service
 
 import (
@@ -38,8 +38,8 @@ func New(state *app.State) *Services {
 	}
 }
 
-// Events exposes the domain event stream for transports such as SSE and the
-// desktop settings watcher. Publishing remains a service/domain responsibility.
+// Events exposes the domain event stream for transports such as SSE.
+// Publishing remains a service/domain responsibility.
 func (s *Services) Events() *events.Bus { return s.state.Events }
 
 // AuthToken and Origins are transport configuration consumed by the HTTP

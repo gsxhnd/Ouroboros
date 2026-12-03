@@ -13,23 +13,10 @@ import { Button } from "@/components/ui/button"
 import { MOTION_EASE } from "@/components/motion/reveal"
 import { useTheme } from "@/app/providers/theme-provider"
 import { Separator } from "@/components/ui/separator"
-import { isDesktop, os, type Os } from "@/lib/platform"
 import { cn } from "cn"
 
-/**
- * 各桌面操作系统的顶栏高度（浏览器走响应式高度，不在此列）。
- * 侧边栏贯穿全高、红绿灯由侧边栏顶部的空条承载后，顶栏只是主区列的
- * 工具行，按各平台习惯的密度取值即可。
- */
-const DESKTOP_HEADER_HEIGHTS: Partial<Record<Os, string>> = {
-  macos: "h-8",
-  windows: "h-10",
-  linux: "h-10",
-}
-
-const headerHeight = isDesktop
-  ? (DESKTOP_HEADER_HEIGHTS[os] ?? "h-10")
-  : "h-14 md:h-12"
+/** 顶栏高度：浏览器走响应式高度。 */
+const headerHeight = "h-14 md:h-12"
 
 /** 主题图标单独成组件，避免写在顶栏内部导致每次渲染都换类型。 */
 function ThemeGlyph({ dark }: { dark: boolean }) {
@@ -56,10 +43,9 @@ function ThemeGlyph({ dark }: { dark: boolean }) {
 
 /**
  * 顶栏：左侧是侧边栏开关（桌面折叠 / 展开，移动端唤出抽屉），右侧一簇
- * 快捷控制（命令面板、主题切换）。品牌不占顶栏（窗口身份交给系统标题栏），
- * rclone 启停归概览页与命令面板，服务状态常驻侧边栏底部，语言切换收进
- * 命令面板。顶栏与主区同底色（bg-muted/40），底边一条分隔线把工具行和
- * 内容分开，中间留白即窗口拖拽区。
+ * 快捷控制（命令面板、主题切换）。品牌不占顶栏，rclone 启停归概览页与
+ * 命令面板，服务状态常驻侧边栏底部，语言切换收进命令面板。顶栏与主区
+ * 同底色（bg-muted/40），底边一条分隔线把工具行和内容分开。
  */
 export function AppHeader({
   sidebarCollapsed,
@@ -83,15 +69,13 @@ export function AppHeader({
     <header
       className={cn(
         "flex shrink-0 items-center justify-between gap-3 border-b bg-muted/40 px-3",
-        headerHeight,
-        // 拖拽区只属于桌面形态；浏览器 DOM 不携带 --wails-draggable。
-        isDesktop && "[--wails-draggable:drag]"
+        headerHeight
       )}
     >
       <Button
         variant="ghost"
         size="icon-sm"
-        className="shrink-0 [--wails-draggable:no-drag]"
+        className="shrink-0"
         aria-label={sidebarLabel}
         title={sidebarLabel}
         onClick={onToggleSidebar}
@@ -104,7 +88,7 @@ export function AppHeader({
           <PanelLeftCloseIcon />
         )}
       </Button>
-      <div className="flex shrink-0 items-center gap-1 [--wails-draggable:no-drag]">
+      <div className="flex shrink-0 items-center gap-1">
         <CommandPalette />
 
         <Separator orientation="vertical" className="mx-1 h-4" />

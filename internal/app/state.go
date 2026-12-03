@@ -24,7 +24,7 @@ type State struct {
 	DataDir string
 	Origins []string
 	// AuthToken enables the bearer-token gate on /api when non-empty; empty
-	// means loopback-only mode without authentication (desktop / local dev).
+	// means loopback-only mode without authentication (local dev).
 	AuthToken         string
 	Rclone            *rclone.Supervisor
 	Workspace         *workspace.Store

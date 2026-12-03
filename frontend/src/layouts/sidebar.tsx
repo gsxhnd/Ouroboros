@@ -6,7 +6,6 @@ import { buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { NAV_GROUPS, PINNED_NAV_ITEMS } from "@/app/nav"
 import { ActivePill } from "@/components/motion/reveal"
-import { isMacDesktop } from "@/lib/platform"
 import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
 
@@ -14,19 +13,13 @@ import { cn } from "cn"
  * 主导航：按「工作区 / 系统」分组排序，激活项由路由位置决定。
  * 宽度由外壳的可折叠面板决定；窄于图标轨时用容器查询收起文字，
  * 拖动过程中文字随真实宽度消失，而不是等状态切换后突然换一版。
- * 展开 / 收起开关在顶栏（AppHeader）上，侧边栏自身只保留 mac 顶部的
- * 红绿灯空条；底部钉住设置入口与服务状态。
+ * 展开 / 收起开关在顶栏（AppHeader）上；底部钉住设置入口与服务状态。
  */
 export function Sidebar() {
   const { t } = useTranslation()
 
   return (
-    <aside className="sidebar-shell flex h-full min-h-0 w-full flex-col overflow-hidden bg-sidebar [--wails-draggable:no-drag]">
-      {isMacDesktop ? (
-        // 红绿灯空条：系统把按钮固定居中在 28px 隐形标题栏内（Wails 无法
-        // 移动），同高即视觉居中，兼作窗口拖拽热区。
-        <div className="h-7 shrink-0 [--wails-draggable:drag]" aria-hidden />
-      ) : null}
+    <aside className="sidebar-shell flex h-full min-h-0 w-full flex-col overflow-hidden bg-sidebar">
       <nav
         aria-label={t("nav.mainNav")}
         className="flex min-h-0 flex-1 flex-col gap-3 p-2"
