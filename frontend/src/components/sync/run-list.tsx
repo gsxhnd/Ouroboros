@@ -10,10 +10,11 @@ import type { SyncRun } from "@/lib/types"
 import { formatBytes, formatTime, runDuration } from "@/lib/format"
 import { cn } from "cn"
 
-/** 单条执行记录的展开详情：错误、统计与端点。 */
+/** 单条执行记录的展开详情：错误、失败文件、统计与端点。 */
 function RunDetail({ run }: { run: SyncRun }) {
   const { t } = useTranslation()
   const stats = run.stats
+  const log = run.log ?? []
   return (
     <div className="flex flex-col gap-3 border-t px-4 py-3 text-xs">
       {run.error ? (
@@ -23,6 +24,35 @@ function RunDetail({ run }: { run: SyncRun }) {
         >
           {run.error}
         </p>
+      ) : null}
+      {log.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <p className="font-medium text-muted-foreground">
+            {t("sync.runLogTitle", { count: log.length })}
+          </p>
+          <ul className="flex flex-col gap-1">
+            {log.map((entry) => (
+              <li
+                key={`${entry.name}:${entry.error ?? ""}:${entry.what ?? ""}`}
+                className="rounded-md bg-muted/60 px-2.5 py-1.5 font-mono break-all"
+              >
+                <span className="text-foreground">{entry.name}</span>
+                {entry.what ? (
+                  <span className="text-muted-foreground"> · {entry.what}</span>
+                ) : null}
+                {entry.error ? (
+                  <span className="text-destructive"> — {entry.error}</span>
+                ) : null}
+                {entry.size ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {formatBytes(entry.size)}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
         <span>
@@ -86,6 +116,11 @@ export function RunRow({
           aria-expanded={expanded}
         >
           <StatusChip status={run.status} />
+          {run.dry_run ? (
+            <Badge variant="outline" className="font-normal">
+              {t("sync.dryRun")}
+            </Badge>
+          ) : null}
           <Badge variant="outline" className="font-normal">
             {triggerLabel(run.trigger, t)}
           </Badge>

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 import { AppShell } from "@/layouts/app-shell"
 import { TokenGate } from "@/layouts/token-gate"
 import { ConnectionSection, RuntimeSection } from "@/pages/settings/sections"
+import { NotificationSection } from "@/pages/settings/notification-section"
 import { BinarySection } from "@/pages/settings/binary-section"
 import { ApiPlaygroundPage } from "@/pages/api/api-playground-page"
 import { FilesPage } from "@/pages/files/files-page"
@@ -33,6 +34,7 @@ export function App() {
             <Route path="settings" element={<SettingsPage />}>
               <Route index element={<Navigate to="connection" replace />} />
               <Route path="connection" element={<ConnectionSection />} />
+              <Route path="notifications" element={<NotificationSection />} />
               <Route path="binary" element={<BinarySection />} />
               <Route path="runtime" element={<RuntimeSection />} />
             </Route>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { motion, useReducedMotion } from "motion/react"
 import {
@@ -8,6 +8,7 @@ import {
   HardDriveIcon,
   RefreshCcwIcon,
   SearchIcon,
+  UploadIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -64,6 +65,8 @@ export function FilesPage() {
   const [sortKey, setSortKey] = useState<SortKey>("name")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [filter, setFilter] = useState("")
+  const [uploading, setUploading] = useState(0)
+  const uploadInputRef = useRef<HTMLInputElement>(null)
 
   const currentFs = () => (fsKind === "remote" ? remoteName : localPath.trim())
   const currentRemote = () => (fsKind === "remote" ? remotePath : "")
@@ -286,40 +289,96 @@ export function FilesPage() {
     await list()
   }
 
-  /** 下载单个文件：先探测接口，失败时提示后端给出的原因。 */
-  const downloadItem = async (item: ListItem) => {
-    const name = itemName(item)
-    const params = new URLSearchParams({
-      fs: currentFs(),
-      remote: joinRemote(currentRemote(), name),
-    })
-    const url = `/api/files/download?${params}`
-    const token = getAuthToken()
+  /** 上传选中的文件（可多选）：逐个流式发给后端，全部完成后刷新列表。 */
+  const uploadFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) {
+      return
+    }
+    const fs = currentFs()
+    const remote = currentRemote()
+    if (!fs) {
+      toast.error(t("files.uploadNoLocation"))
+      return
+    }
+    setUploading(files.length)
+    let failed = 0
     try {
-      const response = await fetch(url, {
-        credentials: "same-origin",
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      })
-      if (!response.ok) {
-        let payload: unknown = null
-        if ((response.headers.get("content-type") ?? "").includes("json")) {
-          payload = await response.json().catch(() => null)
+      for (const file of Array.from(files)) {
+        const params = new URLSearchParams({ fs, remote, name: file.name })
+        const form = new FormData()
+        form.append("file", file, file.name)
+        const token = getAuthToken()
+        try {
+          const response = await fetch(`/api/files/upload?${params}`, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+            body: form,
+          })
+          if (!response.ok) {
+            let payload: unknown = null
+            if ((response.headers.get("content-type") ?? "").includes("json")) {
+              payload = await response.json().catch(() => null)
+            }
+            toast.error(
+              t("files.uploadFailed", { name: file.name }) +
+                ": " +
+                errorMessage(payload)
+            )
+            failed += 1
+            continue
+          }
+        } catch {
+          toast.error(t("files.uploadFailed", { name: file.name }))
+          failed += 1
         }
-        toast.error(errorMessage(payload))
-        return
       }
-      // 取消刚才用于校验的请求体，真正的下载交给浏览器流式完成。
-      await response.body?.cancel().catch(() => undefined)
-      const link = document.createElement("a")
-      link.href = withAccessToken(url)
-      link.download = name
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-    } catch {
-      toast.error(errorMessage(null))
+      if (failed === 0) {
+        toast.success(t("files.uploaded", { count: files.length }))
+      }
+    } finally {
+      setUploading(0)
+      if (uploadInputRef.current) {
+        uploadInputRef.current.value = ""
+      }
+      await list()
     }
   }
+
+  /** 下载单个文件：先探测接口，失败时提示后端给出的原因。 */ const downloadItem =
+    async (item: ListItem) => {
+      const name = itemName(item)
+      const params = new URLSearchParams({
+        fs: currentFs(),
+        remote: joinRemote(currentRemote(), name),
+      })
+      const url = `/api/files/download?${params}`
+      const token = getAuthToken()
+      try {
+        const response = await fetch(url, {
+          credentials: "same-origin",
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        })
+        if (!response.ok) {
+          let payload: unknown = null
+          if ((response.headers.get("content-type") ?? "").includes("json")) {
+            payload = await response.json().catch(() => null)
+          }
+          toast.error(errorMessage(payload))
+          return
+        }
+        // 取消刚才用于校验的请求体，真正的下载交给浏览器流式完成。
+        await response.body?.cancel().catch(() => undefined)
+        const link = document.createElement("a")
+        link.href = withAccessToken(url)
+        link.download = name
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+      } catch {
+        toast.error(errorMessage(null))
+      }
+    }
 
   const crumbs = remotePath ? remotePath.split("/") : []
   const localCrumbs =
@@ -384,6 +443,25 @@ export function FilesPage() {
                 <FolderPlusIcon data-icon="inline-start" />
                 {t("files.newDir")}
               </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={uploading > 0}
+                onClick={() => uploadInputRef.current?.click()}
+              >
+                <UploadIcon data-icon="inline-start" />
+                {uploading > 0
+                  ? t("files.uploading", { count: uploading })
+                  : t("files.upload")}
+              </Button>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={(event) => void uploadFiles(event.target.files)}
+                aria-label={t("files.upload")}
+              />
             </div>
           </div>
         </CardContent>

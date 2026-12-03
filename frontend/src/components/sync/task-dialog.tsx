@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { ChevronDownIcon } from "lucide-react"
 
 import { WarningNote } from "@/components/common/notes"
 import { SelectField } from "@/components/common/select-field"
 import { SwitchField } from "@/components/common/switch-field"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -15,19 +17,25 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
+import { Textarea } from "@/components/ui/textarea"
 import type { RemoteInfo, SyncTask } from "@/lib/types"
 import { EndpointEditor } from "@/components/sync/endpoint-editor"
 import { useSyncStore } from "@/stores/sync-store"
 import {
   endpointValid,
+  filtersPayload,
   initialFormFor,
+  linesToPatterns,
   schedulePayload,
+  tuningPayload,
   valueToEndpoint,
   type FormState,
   type Mode,
   type OneWayOperation,
   type ScheduleChoice,
 } from "@/lib/sync/task-form-model"
+import { cn } from "cn"
 
 /**
  * 新建 / 编辑同步任务。源和目标是"本地目录或 remote 内路径"，
@@ -77,6 +85,28 @@ function TaskForm({
   const update = (patch: Partial<FormState>) =>
     setForm((current) => ({ ...current, ...patch }))
 
+  // 高级选项折叠加号：过滤规则数 + 运行参数覆盖项数，>0 时在标题上展示。
+  const advancedCount = useMemo(() => {
+    const tuning = tuningPayload(form)
+    const tuningOverrides =
+      tuning === null
+        ? 0
+        : (tuning.transfers !== undefined ? 1 : 0) +
+          (tuning.checkers !== undefined ? 1 : 0) +
+          (tuning.max_delete !== undefined ? 1 : 0) +
+          (tuning.size_only ? 1 : 0) +
+          (tuning.no_traverse ? 1 : 0) +
+          (tuning.ignore_existing ? 1 : 0) +
+          (tuning.immutable ? 1 : 0)
+    return (
+      linesToPatterns(form.includeText).length +
+      linesToPatterns(form.excludeText).length +
+      (form.minSize.trim() === "" ? 0 : 1) +
+      (form.maxSize.trim() === "" ? 0 : 1) +
+      tuningOverrides
+    )
+  }, [form])
+
   const valid = useMemo(
     () =>
       form.name.trim() !== "" &&
@@ -100,6 +130,9 @@ function TaskForm({
       operation,
       bw_limit: form.bwLimit.trim(),
       max_transfer: form.maxTransfer.trim(),
+      filters: filtersPayload(form),
+      tuning: tuningPayload(form),
+      checksum: form.checksum,
       schedule: schedulePayload(form.schedule, form.cron),
       enabled: form.enabled,
     }
@@ -218,6 +251,178 @@ function TaskForm({
               {t("sync.maxTransferHint")}
             </p>
           </div>
+        </div>
+
+        <div className="flex flex-col gap-3 rounded-lg border border-border/70 p-3">
+          <button
+            type="button"
+            className="flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            onClick={() => update({ advancedOpen: !form.advancedOpen })}
+            aria-expanded={form.advancedOpen}
+          >
+            <ChevronDownIcon
+              className={cn(
+                "size-4 shrink-0 transition-transform",
+                form.advancedOpen && "rotate-180"
+              )}
+              aria-hidden
+            />
+            {t("sync.advanced")}
+            {advancedCount > 0 ? (
+              <Badge variant="secondary" className="font-normal">
+                {t("sync.filtersActive", { count: advancedCount })}
+              </Badge>
+            ) : null}
+          </button>
+          {form.advancedOpen ? (
+            <div className="flex flex-col gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-include">{t("sync.include")}</Label>
+                  <Textarea
+                    id="sync-include"
+                    className="min-h-20 font-mono text-xs"
+                    value={form.includeText}
+                    placeholder={"photos/**\n**/*.jpg"}
+                    onChange={(event) =>
+                      update({ includeText: event.target.value })
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("sync.includeHint")}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-exclude">{t("sync.exclude")}</Label>
+                  <Textarea
+                    id="sync-exclude"
+                    className="min-h-20 font-mono text-xs"
+                    value={form.excludeText}
+                    placeholder={"**/*.tmp\n.cache/**"}
+                    onChange={(event) =>
+                      update({ excludeText: event.target.value })
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("sync.excludeHint")}
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-min-size">{t("sync.minSize")}</Label>
+                  <Input
+                    id="sync-min-size"
+                    value={form.minSize}
+                    placeholder="1M"
+                    onChange={(event) =>
+                      update({ minSize: event.target.value })
+                    }
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-max-size">{t("sync.maxSize")}</Label>
+                  <Input
+                    id="sync-max-size"
+                    value={form.maxSize}
+                    placeholder="2GiB"
+                    onChange={(event) =>
+                      update({ maxSize: event.target.value })
+                    }
+                  />
+                </div>
+              </div>
+              {form.mode === "two_way" ? (
+                <WarningNote>{t("sync.filtersBisyncHint")}</WarningNote>
+              ) : null}
+              <SwitchField
+                label={t("sync.checksum")}
+                checked={form.checksum}
+                onCheckedChange={(checked) => update({ checksum: checked })}
+              />
+              <p className="text-xs text-muted-foreground">
+                {t("sync.checksumHint")}
+              </p>
+              <Separator />
+              <p className="text-xs font-medium text-muted-foreground">
+                {t("sync.tuningTitle")}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-transfers">{t("sync.transfers")}</Label>
+                  <Input
+                    id="sync-transfers"
+                    inputMode="numeric"
+                    value={form.transfers}
+                    placeholder="4"
+                    onChange={(event) =>
+                      update({ transfers: event.target.value })
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("sync.transfersHint")}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-checkers">{t("sync.checkers")}</Label>
+                  <Input
+                    id="sync-checkers"
+                    inputMode="numeric"
+                    value={form.checkers}
+                    placeholder="8"
+                    onChange={(event) =>
+                      update({ checkers: event.target.value })
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("sync.checkersHint")}
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="sync-max-delete">{t("sync.maxDelete")}</Label>
+                  <Input
+                    id="sync-max-delete"
+                    inputMode="numeric"
+                    value={form.maxDelete}
+                    placeholder={t("sync.maxDeletePlaceholder")}
+                    onChange={(event) =>
+                      update({ maxDelete: event.target.value })
+                    }
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {t("sync.maxDeleteHint")}
+                  </p>
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SwitchField
+                  label={t("sync.sizeOnly")}
+                  checked={form.sizeOnly}
+                  onCheckedChange={(checked) => update({ sizeOnly: checked })}
+                />
+                <SwitchField
+                  label={t("sync.noTraverse")}
+                  checked={form.noTraverse}
+                  onCheckedChange={(checked) => update({ noTraverse: checked })}
+                />
+                <SwitchField
+                  label={t("sync.ignoreExisting")}
+                  checked={form.ignoreExisting}
+                  onCheckedChange={(checked) =>
+                    update({ ignoreExisting: checked })
+                  }
+                />
+                <SwitchField
+                  label={t("sync.immutable")}
+                  checked={form.immutable}
+                  onCheckedChange={(checked) => update({ immutable: checked })}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t("sync.tuningHint")}
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

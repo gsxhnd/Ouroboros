@@ -66,6 +66,11 @@ export type SettingsDocument = {
   rclone_rc_url: string | null
   auto_start: boolean
   workspace_path: string | null
+  notifications: {
+    enabled: boolean
+    url?: string
+    on_success?: boolean
+  }
   updated_at: string
 }
 
@@ -76,6 +81,11 @@ export type SettingsPatchBody = {
   rclone_rc_url?: string | null
   auto_start?: boolean
   workspace_path?: string | null
+  notifications?: {
+    enabled: boolean
+    url?: string
+    on_success?: boolean
+  }
 }
 
 export type RemoteInfo = { name: string; type?: string }
@@ -142,6 +152,25 @@ export type StorageNode = {
 
 export type SyncOperation = "copy" | "move" | "sync" | "bisync"
 
+/** 同步任务的过滤规则，映射 rclone 的 include/exclude/min-size/max-size。 */
+export type SyncFilters = {
+  include?: string[]
+  exclude?: string[]
+  min_size?: string
+  max_size?: string
+}
+
+/** 任务级 rclone 运行参数（RC _config），缺省全部沿用 rclone 默认值。 */
+export type SyncTuning = {
+  transfers?: number
+  checkers?: number
+  max_delete?: number
+  size_only?: boolean
+  no_traverse?: boolean
+  ignore_existing?: boolean
+  immutable?: boolean
+}
+
 export type LastResult = {
   job_id: string
   status: string
@@ -154,6 +183,9 @@ export type SyncConfig = {
   operation: SyncOperation
   bw_limit?: string
   max_transfer?: string
+  filters?: SyncFilters | null
+  tuning?: SyncTuning | null
+  checksum?: boolean
   enabled: boolean
   schedule?: {
     mode: string
@@ -203,6 +235,9 @@ export type SyncTask = {
   target: TaskEndpoint
   bw_limit?: string
   max_transfer?: string
+  filters?: SyncFilters | null
+  tuning?: SyncTuning | null
+  checksum?: boolean
   schedule?: {
     mode: string
     preset?: string
@@ -244,6 +279,14 @@ export type JobProgress = {
   eta_seconds: number | null
 }
 
+/** 一次运行里单条失败传输的摘要（来自 rclone core/transferred）。 */
+export type RunLogEntry = {
+  name: string
+  what?: string
+  error?: string
+  size?: number
+}
+
 export type JobSnapshot = {
   id: string
   edge_id: string
@@ -251,10 +294,12 @@ export type JobSnapshot = {
   status: JobStatus
   destructive: boolean
   trigger?: RunTrigger
+  dry_run?: boolean
   source: JobLocator
   target: JobLocator
   impact: string
   progress: JobProgress
+  log?: RunLogEntry[]
   error?: string
   started_at: string
   finished_at?: string
@@ -288,6 +333,8 @@ export type SyncRun = {
   source: JobLocator
   target: JobLocator
   stats?: SyncRunStats
+  dry_run?: boolean
+  log?: RunLogEntry[]
 }
 
 export type MountStatus =

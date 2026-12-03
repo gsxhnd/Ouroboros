@@ -83,6 +83,15 @@ export function SyncPage() {
     )
   }
 
+  // 预演运行不改动数据，直接执行；bisync 的预演没有意义（后端同样不接受），
+  // 这里按普通单向任务对待，resync 语义不适用。
+  const requestDryRun = (task: SyncTask) => {
+    runTask(task.id, { dryRun: true }).then(
+      () => toast.success(t("sync.dryRunStarted", { name: task.name })),
+      () => undefined
+    )
+  }
+
   const confirmRun = async (task: SyncTask) => {
     setRunConfirm(null)
     const resync = bisyncNeedsResync(task)
@@ -200,6 +209,7 @@ export function SyncPage() {
                 latest={latestRuns[task.id] ?? null}
                 onOpen={() => navigate(`/tasks/${task.id}`)}
                 onRun={() => requestRun(task)}
+                onDryRun={() => requestDryRun(task)}
                 onEdit={() => {
                   setEditing(task)
                   setDialogOpen(true)

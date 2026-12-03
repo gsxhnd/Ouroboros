@@ -3,6 +3,7 @@ import { GaugeIcon, SquareIcon } from "lucide-react"
 
 import { EndpointPair } from "@/components/common/endpoint-pair"
 import { StatusChip } from "@/components/common/status-chip"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { locatorLabel, operationLabel } from "@/lib/sync/labels"
@@ -31,6 +32,11 @@ export function ActiveJobRow({
             <span className="min-w-0 flex-1 truncate text-sm font-medium">
               {operationLabel(job, t)}
             </span>
+            {job.dry_run ? (
+              <Badge variant="outline" className="font-normal">
+                {t("sync.dryRun")}
+              </Badge>
+            ) : null}
             <StatusChip status={job.status} />
           </div>
           <EndpointPair

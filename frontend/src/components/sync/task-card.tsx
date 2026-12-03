@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next"
 import {
   ClockIcon,
+  FlaskConicalIcon,
   HistoryIcon,
   PencilIcon,
   PlayIcon,
@@ -18,9 +19,19 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { JobProgress } from "@/components/sync/job-rows"
 import { endpointLabel, operationLabel, scheduleLabel } from "@/lib/sync/labels"
-import type { JobSnapshot, SyncRun, SyncTask } from "@/lib/types"
+import type { JobSnapshot, SyncRun, SyncTask, SyncFilters } from "@/lib/types"
 import { formatBytes, formatTime, runDuration } from "@/lib/format"
 import { TERMINAL_JOB_STATUSES } from "@/stores/sync-store"
+
+/** 过滤器组是否完全为空（不含任何规则）。 */
+function isFiltersEmpty(filters: SyncFilters): boolean {
+  return (
+    (filters.include?.length ?? 0) === 0 &&
+    (filters.exclude?.length ?? 0) === 0 &&
+    !filters.min_size &&
+    !filters.max_size
+  )
+}
 
 /**
  * 单个同步任务卡片（任务页概览）：徽标、端点、计划、最近一次执行与操作。
@@ -32,6 +43,7 @@ export function TaskCard({
   latest,
   onOpen,
   onRun,
+  onDryRun,
   onEdit,
   onDelete,
   onToggleEnabled,
@@ -43,6 +55,7 @@ export function TaskCard({
   latest?: SyncRun | null
   onOpen: () => void
   onRun: () => void
+  onDryRun: () => void
   onEdit: () => void
   onDelete: () => void
   onToggleEnabled: (enabled: boolean) => void
@@ -81,6 +94,20 @@ export function TaskCard({
             {task.max_transfer ? (
               <Badge variant="secondary" className="font-normal">
                 {t("sync.maxTransfer")} {task.max_transfer}
+              </Badge>
+            ) : null}
+            {task.filters && !isFiltersEmpty(task.filters) ? (
+              <Badge variant="secondary" className="font-normal">
+                {t("sync.filtersBadge", {
+                  count:
+                    (task.filters.include?.length ?? 0) +
+                    (task.filters.exclude?.length ?? 0),
+                })}
+              </Badge>
+            ) : null}
+            {task.checksum ? (
+              <Badge variant="secondary" className="font-normal">
+                {t("sync.checksumBadge")}
               </Badge>
             ) : null}
           </div>
@@ -141,7 +168,18 @@ export function TaskCard({
             <SquareIcon data-icon="inline-start" />
             {t("sync.stop")}
           </Button>
-        ) : null}
+        ) : (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!task.enabled}
+            onClick={onDryRun}
+            title={t("sync.dryRun")}
+          >
+            <FlaskConicalIcon data-icon="inline-start" />
+            {t("sync.dryRun")}
+          </Button>
+        )}
         {task.operation === "bisync" && !running ? (
           <Button size="xs" variant="outline" onClick={onResync}>
             <RefreshCcwIcon data-icon="inline-start" />

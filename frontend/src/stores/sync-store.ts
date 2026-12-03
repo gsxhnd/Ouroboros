@@ -3,7 +3,12 @@ import { create } from "zustand"
 import i18n from "@/i18n"
 import { call, callQuiet } from "@/lib/http/client"
 import { openEventSource, parseEventPayload } from "@/lib/http/sse"
-import type { JobSnapshot, SyncTask, TaskEndpoint } from "@/lib/types"
+import type {
+  JobSnapshot,
+  SyncFilters,
+  SyncTask,
+  TaskEndpoint,
+} from "@/lib/types"
 import { useRunsStore } from "@/stores/runs-store"
 
 export type SyncTaskInput = {
@@ -13,6 +18,8 @@ export type SyncTaskInput = {
   operation: "copy" | "move" | "sync" | "bisync"
   bw_limit?: string
   max_transfer?: string
+  filters?: SyncFilters | null
+  checksum?: boolean
   schedule: {
     mode: string
     preset?: string
@@ -36,7 +43,10 @@ type SyncState = {
     values: Partial<SyncTaskInput>
   ) => Promise<SyncTask | null>
   deleteTask: (id: string) => Promise<void>
-  runTask: (id: string, options?: { resync?: boolean }) => Promise<void>
+  runTask: (
+    id: string,
+    options?: { resync?: boolean; dryRun?: boolean }
+  ) => Promise<void>
   stopJob: (id: string) => Promise<void>
   loadJobs: () => Promise<void>
 }
@@ -161,7 +171,10 @@ export const useSyncStore = create<SyncState>()((set, get) => {
         `/api/sync/tasks/${encodeURIComponent(id)}/run`,
         {
           method: "POST",
-          body: { resync: options?.resync === true },
+          body: {
+            resync: options?.resync === true,
+            dry_run: options?.dryRun === true,
+          },
         }
       )
       set({ jobs: upsertJob(get().jobs, snapshot) })
