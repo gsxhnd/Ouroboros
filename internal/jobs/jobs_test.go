@@ -7,6 +7,7 @@ import (
 
 	"github.com/gsxhnd/ourboros/internal/events"
 	"github.com/gsxhnd/ourboros/internal/paths"
+	"github.com/gsxhnd/ourboros/internal/workspace"
 )
 
 func unixTime(unix int) time.Time {
@@ -22,7 +23,7 @@ func TestFinishIsIdempotentAndKeepsNewerEdgeLock(t *testing.T) {
 
 	store.jobs["old"] = &record{snapshot: Snapshot{ID: "old", EdgeID: edge, Status: StatusRunning}}
 	store.runningEdges[edge] = struct{}{}
-	if _, err := store.finish("old", edge, StatusCancelled, nil, nil); err != nil {
+	if _, err := store.finish("old", edge, StatusCancelled, nil, nil, nil); err != nil {
 		t.Fatalf("cancel old job: %v", err)
 	}
 
@@ -31,7 +32,7 @@ func TestFinishIsIdempotentAndKeepsNewerEdgeLock(t *testing.T) {
 	store.runningEdges[edge] = struct{}{}
 
 	// The old job's poller reports success late.
-	snapshot, err := store.finish("old", edge, StatusSucceeded, nil, nil)
+	snapshot, err := store.finish("old", edge, StatusSucceeded, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("late finish: %v", err)
 	}
@@ -107,7 +108,7 @@ func TestWaitForTerminal(t *testing.T) {
 		t.Fatal("running job must not be reported terminal")
 	}
 
-	store.finish("j", "e", StatusSucceeded, nil, nil)
+	store.finish("j", "e", StatusSucceeded, nil, nil, nil)
 	snapshot, ok := store.waitForTerminal("j", time.Second)
 	if !ok || snapshot.Status != StatusSucceeded {
 		t.Fatalf("ok=%v status=%q", ok, snapshot.Status)
@@ -229,6 +230,94 @@ func TestBuildJobBodyBisync(t *testing.T) {
 	}
 	if _, ok := body["srcFs"]; ok {
 		t.Fatal("bisync must not send srcFs")
+	}
+}
+
+func TestBuildJobBodyFilters(t *testing.T) {
+	source := locatorFor("/tmp/src", "")
+	target := locatorFor("/tmp/dst", "")
+	body := buildJobBody("copy", source, target, Options{
+		Filters: &workspace.SyncFilters{
+			Include: []string{"photos/**"},
+			Exclude: []string{"*.tmp", "cache/**"},
+			MinSize: "10M",
+			MaxSize: "1GiB",
+		},
+	}, "group-1")
+	filter, ok := body["_filter"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing _filter %v", body)
+	}
+	include, ok := filter["IncludeRule"].([]string)
+	if !ok || len(include) != 1 || include[0] != "photos/**" {
+		t.Fatalf("unexpected include %v", filter["IncludeRule"])
+	}
+	exclude, ok := filter["ExcludeRule"].([]string)
+	if !ok || len(exclude) != 2 {
+		t.Fatalf("unexpected exclude %v", filter["ExcludeRule"])
+	}
+	if filter["MinSize"] != "10M" || filter["MaxSize"] != "1GiB" {
+		t.Fatalf("unexpected sizes %v", filter)
+	}
+
+	// 空过滤器不下发 _filter。
+	body = buildJobBody("copy", source, target, Options{Filters: &workspace.SyncFilters{}}, "group-1")
+	if _, ok := body["_filter"]; ok {
+		t.Fatalf("empty filters should omit _filter %v", body)
+	}
+}
+
+func TestBuildJobBodyDryRunAndChecksum(t *testing.T) {
+	source := locatorFor("/tmp/src", "")
+	target := locatorFor("/tmp/dst", "")
+	body := buildJobBody("sync", source, target, Options{DryRun: true, Checksum: true}, "group-1")
+	config, ok := body["_config"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing _config %v", body)
+	}
+	if config["DryRun"] != true || config["CheckSum"] != true {
+		t.Fatalf("unexpected config %v", config)
+	}
+	body = buildJobBody("sync", source, target, Options{}, "group-1")
+	if _, ok := body["_config"]; ok {
+		t.Fatalf("plain run should omit _config %v", body)
+	}
+}
+
+func TestBuildJobBodyTuning(t *testing.T) {
+	source := locatorFor("/tmp/src", "")
+	target := locatorFor("/tmp/dst", "")
+	transfers := uint(2)
+	checkers := uint(4)
+	maxDelete := uint(100)
+	body := buildJobBody("sync", source, target, Options{
+		Tuning: &workspace.SyncTuning{
+			Transfers:      &transfers,
+			Checkers:       &checkers,
+			MaxDelete:      &maxDelete,
+			SizeOnly:       true,
+			NoTraverse:     true,
+			IgnoreExisting: true,
+			Immutable:      true,
+		},
+	}, "group-1")
+	config, ok := body["_config"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing _config %v", body)
+	}
+	for key, want := range map[string]any{
+		"Transfers": uint(2), "Checkers": uint(4), "MaxDelete": uint(100),
+		"SizeOnly": true, "NoTraverse": true, "IgnoreExisting": true, "Immutable": true,
+	} {
+		if config[key] != want {
+			t.Fatalf("_config[%s] = %v, want %v", key, config[key], want)
+		}
+	}
+
+	// 未设置 tuning 时不带 _config。
+	body = buildJobBody("sync", source, target, Options{}, "group-1")
+	if _, ok := body["_config"]; ok {
+		t.Fatalf("no tuning should omit _config %v", body)
 	}
 }
 

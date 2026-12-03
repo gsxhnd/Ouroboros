@@ -274,3 +274,41 @@ func TestNilStoreIsSafeNoOp(t *testing.T) {
 func fmtRun(i int) string {
 	return "run-" + string(rune('a'+i))
 }
+
+// 预演标记与失败传输日志要随运行记录一起落盘并在读取时还原。
+func TestStartFinishPreservesDryRunAndLog(t *testing.T) {
+	store := newStore(t)
+	started := time.Now().UTC().Add(-time.Minute)
+	run := sampleRun("run-1", started)
+	run.DryRun = true
+
+	if err := store.Start(run); err != nil {
+		t.Fatal(err)
+	}
+	finished := started.Add(10 * time.Second)
+	input := finishInput(run, StatusFailed, started, finished)
+	input.Log = []RunLogEntry{
+		{Name: "big.bin", What: "transferring", Error: "write error: quota exceeded", Size: 4096},
+		{Name: "locked.db", What: "deleting", Error: "access denied"},
+	}
+	if err := store.Finish(input); err != nil {
+		t.Fatal(err)
+	}
+	runs, total, err := store.List("task-1", 0, 0)
+	if err != nil || total != 1 {
+		t.Fatalf("list: %d %v", total, err)
+	}
+	got := runs[0]
+	if !got.DryRun {
+		t.Fatal("dry_run flag was not persisted")
+	}
+	if len(got.Log) != 2 {
+		t.Fatalf("log entries = %d", len(got.Log))
+	}
+	if got.Log[0].Name != "big.bin" || got.Log[0].Size != 4096 || got.Log[0].What != "transferring" {
+		t.Fatalf("log entry = %+v", got.Log[0])
+	}
+	if got.Log[1].Error != "access denied" {
+		t.Fatalf("log entry = %+v", got.Log[1])
+	}
+}

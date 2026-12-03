@@ -26,14 +26,14 @@ func TestSyncTaskRunGuards(t *testing.T) {
 	bisync := createServiceTask(t, ctx, svcs, local, "mirror", workspace.OpBisync)
 
 	err := func() error {
-		_, err := svcs.SyncTasks.Run(ctx, bisync.ID, false)
+		_, err := svcs.SyncTasks.Run(ctx, bisync.ID, false, false)
 		return err
 	}()
 	coreErr := requireCoreKind(t, err, core.KindConflict)
 	if coreErr.Detail("kind") != "bisync_resync_required" {
 		t.Fatalf("bisync guard details = %v", coreErr.Details)
 	}
-	if _, err := svcs.SyncTasks.Run(ctx, bisync.ID, true); err == nil {
+	if _, err := svcs.SyncTasks.Run(ctx, bisync.ID, true, false); err == nil {
 		t.Fatal("an explicit resync should pass the guard and reach rclone")
 	} else {
 		requireCoreKind(t, err, core.KindNotRunning)
@@ -47,7 +47,7 @@ func TestSyncTaskRunGuards(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svcs.SyncTasks.Run(ctx, oneWay.ID, false); err == nil {
+	if _, err := svcs.SyncTasks.Run(ctx, oneWay.ID, false, false); err == nil {
 		t.Fatal("disabled task was run")
 	} else {
 		requireCoreKind(t, err, core.KindConflict)
@@ -82,7 +82,7 @@ func TestRunningSyncTaskCannotBeDeleted(t *testing.T) {
 	}
 
 	task := createServiceTask(t, ctx, svcs, local, "running", workspace.OpSync)
-	snapshot, err := svcs.SyncTasks.Run(ctx, task.ID, false)
+	snapshot, err := svcs.SyncTasks.Run(ctx, task.ID, false, false)
 	if err != nil {
 		t.Fatalf("run: %v", err)
 	}

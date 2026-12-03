@@ -37,6 +37,7 @@ func Handler(svcs *service.Services, webDir string) http.Handler {
 	mux.HandleFunc("DELETE /api/remotes/{name}", api.remotesDelete)
 	mux.HandleFunc("GET /api/files", api.filesList)
 	mux.HandleFunc("GET /api/files/download", api.filesDownload)
+	mux.HandleFunc("POST /api/files/upload", api.filesUpload)
 	mux.HandleFunc("DELETE /api/files", api.filesDelete)
 	mux.HandleFunc("POST /api/files/mkdir", api.filesMkdir)
 	mux.HandleFunc("POST /api/files/copy", api.filesCopy)
@@ -61,6 +62,7 @@ func Handler(svcs *service.Services, webDir string) http.Handler {
 	mux.HandleFunc("POST /api/mounts/{edge_id}/stop", api.mountStop)
 	mux.HandleFunc("GET /api/settings", api.settingsGet)
 	mux.HandleFunc("PATCH /api/settings", api.settingsPatch)
+	mux.HandleFunc("POST /api/settings/notifications/test", api.settingsTestNotification)
 	mux.HandleFunc("POST /api/rc/{command...}", api.proxyRC)
 
 	// /health 与静态 UI 不做鉴权：探针需要 /health，浏览器需要先拿到页面才能

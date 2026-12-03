@@ -3,9 +3,12 @@ package httpapi
 import (
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"github.com/gsxhnd/ourboros/internal/core"
 	"github.com/gsxhnd/ourboros/internal/service"
 )
 
@@ -38,6 +41,59 @@ func (a *api) filesCopy(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) filesMove(w http.ResponseWriter, r *http.Request) {
 	a.transfer(w, r, true)
+}
+
+// filesUpload 流式转发浏览器上传的文件到 rclone（operations/uploadfile）。
+// fs/remote/name 走 URL query；multipart body 里的文件 part 通过流直接
+// 涌向 rclone，不经过临时文件。对象名优先取 query 的 name，否则用 part
+// 自带的文件名，最终由服务层校验。
+func (a *api) filesUpload(w http.ResponseWriter, r *http.Request) {
+	query := service.FileQuery{
+		FS:     r.URL.Query().Get("fs"),
+		Remote: queryPtr(r.URL.Query(), "remote"),
+	}
+	name := r.URL.Query().Get("name")
+	body, fileName, err := multipartRequestBody(r)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if name == "" {
+		name = fileName
+	}
+	result, err := a.svc.Files.Upload(r.Context(), query, name, body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+// multipartRequestBody 校验请求是 multipart 并返回第一个文件 part 的流。
+// part 自带的 filename 只在 query 未提供 name 参数时作候选值，真正的对象
+// 名由服务层校验并控制。
+func multipartRequestBody(r *http.Request) (io.Reader, string, error) {
+	mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || !strings.HasPrefix(mediaType, "multipart/") {
+		return nil, "", core.InvalidRequest("upload expects a multipart/form-data body")
+	}
+	boundary, ok := params["boundary"]
+	if !ok || boundary == "" {
+		return nil, "", core.InvalidRequest("upload multipart body is missing a boundary")
+	}
+	reader := multipart.NewReader(r.Body, boundary)
+	for {
+		part, err := reader.NextPart()
+		if err != nil {
+			return nil, "", core.InvalidRequest("upload multipart body has no file part")
+		}
+		if part.FileName() == "" {
+			// form 字段（fs/remote 等）不在这里接受，忽略后继续找文件 part。
+			_ = part.Close()
+			continue
+		}
+		return part, part.FileName(), nil
+	}
 }
 
 // filesDownload validates and opens the stream through the service, then

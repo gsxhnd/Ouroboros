@@ -131,10 +131,13 @@ GET    /api/files?fs=...&remote=...&path=...
 POST   /api/files/mkdir
 POST   /api/files/copy
 POST   /api/files/move
+POST   /api/files/upload
 DELETE /api/files
 ```
 
 文件请求必须明确 `fs`、`remote` 和相对路径。删除、purge、move 和 `sync` 的请求/响应必须携带可展示的源、目标和破坏性提示。
+
+上传（`POST /api/files/upload?fs=...&remote=...&name=...`）把 multipart 请求体里的第一个文件 part 流式转发到 rclone 的 `operations/uploadfile`，不经过临时文件。对象名优先取 query 的 `name`，否则用 part 自带文件名；服务端校验为纯文件名（禁止路径分隔符与 `..`），目标 remote 由服务端构造，客户端无法注入路径。
 
 ### 存储 API
 
@@ -168,6 +171,22 @@ POST   /api/sync/jobs/{job_id}/stop
   "target": { "kind": "remote", "remote": "archive", "path": "photos" },
   "bw_limit": "10MiB",
   "max_transfer": "1GiB",
+  "filters": {
+    "include": ["photos/**", "**/*.jpg"],
+    "exclude": ["**/*.tmp", ".cache/**"],
+    "min_size": "1M",
+    "max_size": "2GiB"
+  },
+  "tuning": {
+    "transfers": 4,
+    "checkers": 8,
+    "max_delete": 100,
+    "size_only": false,
+    "no_traverse": false,
+    "ignore_existing": false,
+    "immutable": false
+  },
+  "checksum": false,
   "schedule": {
     "mode": "preset",
     "preset": "daily",
@@ -181,9 +200,12 @@ POST   /api/sync/jobs/{job_id}/stop
 - `operation` 为 `copy | move | sync | bisync`：前三者是单向同步，`bisync` 是双向同步。
 - 端点 `kind` 为 `local`（绝对目录）或 `remote`（remote 名 + 可选子路径）。
 - `bw_limit` / `max_transfer` 接受单个 rclone 容量字符串（如 `10MiB`、`1.5G`），空或 `off` 表示不限；不接受带宽时间表。
+- `filters` 通过 rclone RC 的 `_filter` 参数只对本次调用生效；`bisync` 不接受过滤器（基线机制与过滤耦合，直接拒绝）。规则数量与长度有上限，保存时归一化（去空白、去重）。
+- `tuning` 通过 RC `_config` 按调用生效：`transfers` / `checkers`（1–64，缺省沿用 rclone 默认 4/8）、`max_delete`（本次运行删除数上限，sync/move 的安全阀）、`size_only` / `no_traverse` / `ignore_existing` / `immutable` 四个比较策略开关。空对象等价于恢复默认值。
+- `checksum` 为 true 时用校验和代替大小/修改时间比较（RC `_config` 的 `CheckSum`）。
 - 响应为 `{ "task": SyncTask, "revision": N }`；`SyncTask` 含服务端计算的 `destructive` 与 `impact`，供 UI 在运行前展示。
 
-`POST /api/sync/tasks/{id}/run` 按任务保存的参数启动 job，可选 body `{"resync": true}`：双向同步首次运行必须带 `resync`，否则返回 `409`（`details.kind = "bisync_resync_required"`）。同一条任务有运行中的 job 时返回 `409`。计划任务不得绕过同样的权限、路径和危险操作校验。
+`POST /api/sync/tasks/{id}/run` 按任务保存的参数启动 job，可选 body `{"resync": true, "dry_run": true}`：双向同步首次运行必须带 `resync`，否则返回 `409`（`details.kind = "bisync_resync_required"`）；`dry_run` 让 rclone 只报告将要发生的变更（RC `_config` 的 `DryRun`），运行与历史记录都带 `dry_run` 标记。同一条任务有运行中的 job 时返回 `409`。计划任务不得绕过同样的权限、路径和危险操作校验。
 
 ## 挂载 API
 
@@ -206,9 +228,12 @@ POST   /api/mounts/{edge_id}/stop
 ```text
 GET    /api/settings
 PATCH  /api/settings
+POST   /api/settings/notifications/test
 ```
 
-设置只包含 rclone 来源、配置文件路径、自动启动、工作区文件位置等非凭据配置。CLI 参数可以覆盖当前进程，但不隐式写回设置。
+设置只包含 rclone 来源、配置文件路径、自动启动、工作区文件位置、结果通知等非凭据配置。CLI 参数可以覆盖当前进程，但不隐式写回设置。
+
+`notifications` 配置块：`{"enabled": bool, "url": "https://...", "on_success": bool}`。任务以失败类终态（`failed`、`partial_failed`、`expired`）收尾时向 `url` 异步 POST 一条 JSON 摘要（状态、任务名、端点、触发来源、传输统计；预演与主动取消不通知），成功通知仅在 `on_success` 打开时发送。URL 必须是 http(s)，投递失败只记日志。`POST /api/settings/notifications/test` 用当前配置发送一条 `{"event": "test"}` 验证可达性。
 
 ## 受限 RC 代理
 

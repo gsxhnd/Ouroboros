@@ -11,6 +11,8 @@ import (
 type syncRunBody struct {
 	// Resync 仅对双向同步（bisync）有效：执行重新初始化运行。
 	Resync bool `json:"resync,omitempty"`
+	// DryRun 预演运行：rclone 只报告将要发生的变更，不实际写入。
+	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // syncRun 运行一条同步规则。用例校验与编排位于 service.SyncTasks。
@@ -24,7 +26,7 @@ func (a *api) syncRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	snapshot, err := a.svc.SyncTasks.Run(r.Context(), taskID, body.Resync)
+	snapshot, err := a.svc.SyncTasks.Run(r.Context(), taskID, body.Resync, body.DryRun)
 	if err != nil {
 		writeError(w, err)
 		return

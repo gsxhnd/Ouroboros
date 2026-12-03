@@ -18,6 +18,9 @@ type SyncTask struct {
 	Target      TaskEndpoint `json:"target"`
 	BWLimit     string       `json:"bw_limit,omitempty"`
 	MaxTransfer string       `json:"max_transfer,omitempty"`
+	Filters     *SyncFilters `json:"filters,omitempty"`
+	Tuning      *SyncTuning  `json:"tuning,omitempty"`
+	Checksum    bool         `json:"checksum,omitempty"`
 	Schedule    Schedule     `json:"schedule"`
 	Enabled     bool         `json:"enabled"`
 	NextRun     *time.Time   `json:"next_run,omitempty"`
@@ -39,6 +42,9 @@ func taskFromEdge(doc Document, edge Edge) SyncTask {
 		Target:      taskEndpointFromNode(doc.Node(edge.Target)),
 		BWLimit:     config.BWLimit,
 		MaxTransfer: config.MaxTransfer,
+		Filters:     config.Filters,
+		Tuning:      config.Tuning,
+		Checksum:    config.Checksum,
 		Schedule:    config.Schedule,
 		Enabled:     config.Enabled,
 		NextRun:     config.NextRun,
@@ -71,6 +77,9 @@ type CreateSyncTask struct {
 	Operation   Operation    `json:"operation"`
 	BWLimit     string       `json:"bw_limit,omitempty"`
 	MaxTransfer string       `json:"max_transfer,omitempty"`
+	Filters     *SyncFilters `json:"filters,omitempty"`
+	Tuning      *SyncTuning  `json:"tuning,omitempty"`
+	Checksum    bool         `json:"checksum,omitempty"`
 	Schedule    *Schedule    `json:"schedule,omitempty"`
 	Enabled     *bool        `json:"enabled,omitempty"`
 }
@@ -81,6 +90,9 @@ func (s *Store) CreateSyncTask(req CreateSyncTask, remotes []string, remotesKnow
 	var created SyncTask
 	doc, err := s.mutate(req.Revision, remotes, remotesKnown, func(doc *Document) error {
 		if err := validateSyncTaskFields(req.Name, req.Operation, req.BWLimit, req.MaxTransfer); err != nil {
+			return err
+		}
+		if err := ValidateFilters(req.Operation, req.Filters); err != nil {
 			return err
 		}
 		if err := validateTaskEndpoint(req.Source, remotes, remotesKnown, s.home); err != nil {
@@ -106,6 +118,9 @@ func (s *Store) CreateSyncTask(req CreateSyncTask, remotes []string, remotesKnow
 		config.Name = strings.TrimSpace(req.Name)
 		config.BWLimit = strings.TrimSpace(req.BWLimit)
 		config.MaxTransfer = strings.TrimSpace(req.MaxTransfer)
+		config.Filters = req.Filters
+		config.Tuning = req.Tuning
+		config.Checksum = req.Checksum
 		if req.Schedule != nil {
 			config.Schedule = *req.Schedule
 		}
@@ -131,6 +146,9 @@ type PatchSyncTask struct {
 	Operation   *Operation    `json:"operation,omitempty"`
 	BWLimit     *string       `json:"bw_limit,omitempty"`
 	MaxTransfer *string       `json:"max_transfer,omitempty"`
+	Filters     *SyncFilters  `json:"filters,omitempty"`
+	Tuning      *SyncTuning   `json:"tuning,omitempty"`
+	Checksum    *bool         `json:"checksum,omitempty"`
 	Schedule    *Schedule     `json:"schedule,omitempty"`
 	Enabled     *bool         `json:"enabled,omitempty"`
 }
@@ -171,6 +189,33 @@ func (s *Store) PatchSyncTask(id string, req PatchSyncTask, remotes []string, re
 				return err
 			}
 			edge.Sync.MaxTransfer = strings.TrimSpace(*req.MaxTransfer)
+		}
+		if req.Filters != nil {
+			// Patch 语义：filters 字段整体替换；空对象等价于清除全部过滤规则。
+			filters := *req.Filters
+			if err := ValidateFilters(edge.Sync.Operation, &filters); err != nil {
+				return err
+			}
+			if filters.Empty() {
+				edge.Sync.Filters = nil
+			} else {
+				edge.Sync.Filters = &filters
+			}
+		}
+		if req.Tuning != nil {
+			// Patch 语义：tuning 字段整体替换；空对象等价于恢复 rclone 默认值。
+			tuning := *req.Tuning
+			if err := ValidateTuning(&tuning); err != nil {
+				return err
+			}
+			if tuning.Empty() {
+				edge.Sync.Tuning = nil
+			} else {
+				edge.Sync.Tuning = &tuning
+			}
+		}
+		if req.Checksum != nil {
+			edge.Sync.Checksum = *req.Checksum
 		}
 		if req.Schedule != nil {
 			edge.Sync.Schedule = *req.Schedule

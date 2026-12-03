@@ -11,6 +11,7 @@ import (
 	"github.com/gsxhnd/ourboros/internal/history"
 	"github.com/gsxhnd/ourboros/internal/jobs"
 	"github.com/gsxhnd/ourboros/internal/mounts"
+	"github.com/gsxhnd/ourboros/internal/notify"
 	"github.com/gsxhnd/ourboros/internal/persist"
 	"github.com/gsxhnd/ourboros/internal/rclone"
 	"github.com/gsxhnd/ourboros/internal/settings"
@@ -34,6 +35,7 @@ type State struct {
 	Mounts            *mounts.Supervisor
 	Downloads         *rclone.DownloadManager
 	Events            *events.Bus
+	Notifier          *notify.Sender
 	CLIBinOverride    bool
 	CLIConfigOverride bool
 	CLIURLOverride    bool
@@ -79,7 +81,8 @@ func New(ctx context.Context, cfg Config) (*State, error) {
 		slog.Warn("sync run history is disabled", "path", historyPath, "err", err)
 		hist = nil
 	}
-	jobStore := jobs.New(ctx, bus, supervisor, recordJobStart(hist), recordJobResult(workspaceStore, hist))
+	notifier := notify.NewSender()
+	jobStore := jobs.New(ctx, bus, supervisor, recordJobStart(hist), recordJobResult(workspaceStore, hist, settingsStore, notifier))
 	return &State{
 		Version:           version.Version,
 		HomeDir:           home,
@@ -94,6 +97,7 @@ func New(ctx context.Context, cfg Config) (*State, error) {
 		Mounts:            mounts.New(bus, supervisor, workspaceStore),
 		Downloads:         rclone.NewDownloadManager(supervisor.Client()),
 		Events:            bus,
+		Notifier:          notifier,
 		CLIBinOverride:    cfg.RcloneBin != "",
 		CLIConfigOverride: cfg.RcloneConfig != "",
 		CLIURLOverride:    cfg.RcloneURL != "",

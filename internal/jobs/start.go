@@ -25,6 +25,7 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 		Status:      StatusRunning,
 		Destructive: operation.Destructive(),
 		Trigger:     opts.Trigger,
+		DryRun:      opts.DryRun,
 		Impact:      operation.Impact(source.Display(), target.Display()),
 		Source:      source,
 		Target:      target,
@@ -82,8 +83,9 @@ func maxTransferLimit(opts Options) (int64, string) {
 }
 
 // buildJobBody 构造 RC 请求体。单向命令使用 srcFs/dstFs；双向同步使用
-// path1/path2 并按需携带 resync。MaxTransfer 通过 _config 只对本次调用生效，
-// 硬停止模式下按任务自身的传输量计算。
+// path1/path2 并按需携带 resync。MaxTransfer 与 DryRun/CheckSum 通过 _config
+// 只对本次调用生效，过滤器通过 _filter 生效；硬停止模式下按任务自身的
+// 传输量计算。
 func buildJobBody(operation workspace.Operation, source, target paths.Locator, opts Options, group string) map[string]any {
 	body := map[string]any{
 		"_async": true,
@@ -104,8 +106,72 @@ func buildJobBody(operation workspace.Operation, source, target paths.Locator, o
 		config["MaxTransfer"] = maxTransfer
 		config["CutoffMode"] = "HARD"
 	}
+	if opts.DryRun {
+		config["DryRun"] = true
+	}
+	if opts.Checksum {
+		config["CheckSum"] = true
+	}
+	applyTuning(config, opts.Tuning)
 	if len(config) > 0 {
 		body["_config"] = config
 	}
+	if filter := buildFilterBlock(opts.Filters); filter != nil {
+		body["_filter"] = filter
+	}
 	return body
+}
+
+// applyTuning 把任务级运行参数合并进 _config：并行度与删除保护只显式下发
+// 用户设置过的值，其余保持 rclone 进程默认。
+func applyTuning(config map[string]any, tuning *workspace.SyncTuning) {
+	if tuning.Empty() {
+		return
+	}
+	if tuning.Transfers != nil {
+		config["Transfers"] = *tuning.Transfers
+	}
+	if tuning.Checkers != nil {
+		config["Checkers"] = *tuning.Checkers
+	}
+	if tuning.MaxDelete != nil {
+		config["MaxDelete"] = *tuning.MaxDelete
+	}
+	if tuning.SizeOnly {
+		config["SizeOnly"] = true
+	}
+	if tuning.NoTraverse {
+		config["NoTraverse"] = true
+	}
+	if tuning.IgnoreExisting {
+		config["IgnoreExisting"] = true
+	}
+	if tuning.Immutable {
+		config["Immutable"] = true
+	}
+}
+
+// buildFilterBlock 把过滤器组映射成 RC _filter 参数的字段名
+// （IncludeRule/ExcludeRule/MinSize/MaxSize）。空过滤器返回 nil 不下发。
+func buildFilterBlock(filters *workspace.SyncFilters) map[string]any {
+	if filters.Empty() {
+		return nil
+	}
+	filter := map[string]any{}
+	if len(filters.Include) > 0 {
+		filter["IncludeRule"] = filters.Include
+	}
+	if len(filters.Exclude) > 0 {
+		filter["ExcludeRule"] = filters.Exclude
+	}
+	if filters.MinSize != "" {
+		filter["MinSize"] = filters.MinSize
+	}
+	if filters.MaxSize != "" {
+		filter["MaxSize"] = filters.MaxSize
+	}
+	if len(filter) == 0 {
+		return nil
+	}
+	return filter
 }

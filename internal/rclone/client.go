@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/gsxhnd/ourboros/internal/core"
@@ -15,12 +17,16 @@ import (
 
 type Client struct {
 	http *http.Client
+	// upload 用于流式上传：没有整体超时，取消依赖请求的 context，避免
+	// 大文件上传被共享客户端的 120 秒上限截断。
+	upload *http.Client
 }
 
 func NewClient() *Client {
-	return &Client{http: &http.Client{
-		Timeout: 120 * time.Second,
-	}}
+	return &Client{
+		http:   &http.Client{Timeout: 120 * time.Second},
+		upload: &http.Client{},
+	}
 }
 
 func (c *Client) Call(ctx context.Context, rcURL string, auth *Auth, command string, body any) (Response, error) {
@@ -41,6 +47,68 @@ func (c *Client) Call(ctx context.Context, rcURL string, auth *Auth, command str
 		req.SetBasicAuth(auth.User, auth.Pass)
 	}
 	res, err := c.http.Do(req)
+	if err != nil {
+		return Response{}, core.Transport(redactAuth(err.Error(), auth))
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return Response{}, core.Transport(redactAuth(err.Error(), auth))
+	}
+	parsed := map[string]any{}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		if err := dec.Decode(&parsed); err != nil {
+			parsed = map[string]any{"error": string(raw)}
+		}
+	}
+	return Response{Status: res.StatusCode, Body: parsed}, nil
+}
+
+// CallUpload streams a multipart upload to an RC endpoint such as
+// operations/uploadfile. RC parameters (fs, remote, ...) travel in the URL
+// query because rclone treats every multipart part of the body as a file. The
+// request body is streamed through an io.Pipe so nothing is buffered in
+// memory; the upload client therefore has no overall timeout — the caller's
+// context governs cancellation.
+func (c *Client) CallUpload(ctx context.Context, rcURL string, auth *Auth, command string, params map[string]string, fileName string, content io.Reader) (Response, error) {
+	if err := ValidateCommand(command); err != nil {
+		return Response{}, err
+	}
+	target, err := url.Parse(JoinRCURL(rcURL, command))
+	if err != nil {
+		return Response{}, core.Transport(redactAuth(err.Error(), auth))
+	}
+	query := target.Query()
+	for key, value := range params {
+		query.Set(key, value)
+	}
+	target.RawQuery = query.Encode()
+
+	pr, pw := io.Pipe()
+	writer := multipart.NewWriter(pw)
+	go func() {
+		part, err := writer.CreateFormFile("file", fileName)
+		if err == nil {
+			_, err = io.Copy(part, content)
+		}
+		if err == nil {
+			err = writer.Close()
+		}
+		// 关闭管道：成功时 EOF，失败时把错误传给读端的请求体。
+		_ = pw.CloseWithError(err)
+	}()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), pr)
+	if err != nil {
+		return Response{}, core.Transport(redactAuth(err.Error(), auth))
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	if auth != nil {
+		req.SetBasicAuth(auth.User, auth.Pass)
+	}
+	res, err := c.upload.Do(req)
 	if err != nil {
 		return Response{}, core.Transport(redactAuth(err.Error(), auth))
 	}

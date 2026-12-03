@@ -258,6 +258,74 @@ func (s *Files) locatorFromQuery(query FileQuery) (paths.Locator, error) {
 	return s.locator(query.FS, query.Remote, query.Path)
 }
 
+// UploadResult 报告一次上传的落点。Remote 是包含文件名的完整目标路径。
+type UploadResult struct {
+	FS     string `json:"fs"`
+	Remote string `json:"remote"`
+	Name   string `json:"name"`
+}
+
+// Upload 把浏览器上传的一个文件经 RC 的 operations/uploadfile 写入目标
+// 目录。rclone 把 remote 参数视为目标目录、用 multipart part 的文件名命名
+// 对象，因此这里统一把（已校验的）文件名作为 part 的 filename 下发，目标
+// 路径完全由服务端控制。
+func (s *Files) Upload(ctx context.Context, query FileQuery, name string, content io.Reader) (UploadResult, error) {
+	locator, err := s.locatorFromQuery(query)
+	if err != nil {
+		return UploadResult{}, err
+	}
+	name, err = validateUploadName(name)
+	if err != nil {
+		return UploadResult{}, err
+	}
+	response, err := s.state.Rclone.CallUpload(ctx, "operations/uploadfile", map[string]string{
+		"fs":     locator.RcloneFS(),
+		"remote": locator.RcloneRemote(),
+	}, name, content)
+	if err != nil {
+		return UploadResult{}, err
+	}
+	if err := mapUpstream(response); err != nil {
+		return UploadResult{}, err
+	}
+	return UploadResult{
+		FS:     locator.FS,
+		Remote: joinLocatorPath(locator.RcloneRemote(), name),
+		Name:   name,
+	}, nil
+}
+
+// validateUploadName 限制上传对象名：纯文件名，不带路径分隔符与 ".."。
+func validateUploadName(name string) (string, error) {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return "", core.InvalidRequest("upload requires a file name")
+	}
+	if trimmed != name {
+		return "", core.InvalidRequest("upload file name must not contain surrounding whitespace")
+	}
+	if trimmed == "." || trimmed == ".." {
+		return "", core.InvalidRequest("upload file name is not allowed: " + trimmed)
+	}
+	for _, sep := range []string{"/", "\\", "\x00"} {
+		if strings.Contains(trimmed, sep) {
+			return "", core.InvalidRequest("upload file name must be a plain name without path separators")
+		}
+	}
+	if len(trimmed) > 255 {
+		return "", core.InvalidRequest("upload file name is too long (max 255 bytes)")
+	}
+	return trimmed, nil
+}
+
+// joinLocatorPath 把文件名拼到 remote 路径后面，仅用于结果展示。
+func joinLocatorPath(remote, name string) string {
+	if remote == "" {
+		return name
+	}
+	return strings.TrimSuffix(remote, "/") + "/" + name
+}
+
 func (s *Files) locator(fs string, remote, path *string) (paths.Locator, error) {
 	var relative string
 	var err error

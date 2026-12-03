@@ -62,6 +62,12 @@ func Validate(doc *Document, remotes []string, remotesKnown bool, home string) e
 			if err := ValidateMaxTransfer(edge.Sync.MaxTransfer); err != nil {
 				return err
 			}
+			if err := ValidateFilters(edge.Sync.Operation, edge.Sync.Filters); err != nil {
+				return err
+			}
+			if err := ValidateTuning(edge.Sync.Tuning); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

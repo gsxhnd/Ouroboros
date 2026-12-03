@@ -49,6 +49,9 @@ func tick(ws *workspace.Store, jobStore *jobs.Store) error {
 			options: jobs.Options{
 				BWLimit:     edge.Sync.BWLimit,
 				MaxTransfer: edge.Sync.MaxTransfer,
+				Filters:     edge.Sync.Filters,
+				Tuning:      edge.Sync.Tuning,
+				Checksum:    edge.Sync.Checksum,
 				Trigger:     jobs.TriggerScheduled,
 			},
 			endpoints: func() (paths.Locator, paths.Locator, error) {

@@ -42,7 +42,7 @@ func (s *Store) Stop(jobID string) (Snapshot, error) {
 		}
 	}
 	message := "job cancelled"
-	return s.finish(jobID, edgeID, StatusCancelled, &message, nil)
+	return s.finish(jobID, edgeID, StatusCancelled, &message, nil, nil)
 }
 
 // awaitJobID 以小步长轮询记录里的 rclone 任务 ID，最多等待 max；用于缓解

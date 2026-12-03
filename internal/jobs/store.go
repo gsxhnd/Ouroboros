@@ -104,14 +104,14 @@ func (s *Store) fail(id, message string) {
 		edgeID = record.snapshot.EdgeID
 	}
 	s.mu.Unlock()
-	_, _ = s.finish(id, edgeID, StatusFailed, &message, nil)
+	_, _ = s.finish(id, edgeID, StatusFailed, &message, nil, nil)
 }
 
 // finish moves a job to a terminal state exactly once. Later calls (for example
 // a poller that observed the job finishing just after it was cancelled) return
 // the existing snapshot unchanged, so they cannot overwrite the final status or
 // release the edge lock now held by a newer job on the same edge.
-func (s *Store) finish(id, edgeID string, status Status, message *string, progress *Progress) (Snapshot, error) {
+func (s *Store) finish(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (Snapshot, error) {
 	s.mu.Lock()
 	record, ok := s.jobs[id]
 	if !ok {
@@ -126,6 +126,7 @@ func (s *Store) finish(id, edgeID string, status Status, message *string, progre
 	delete(s.runningEdges, edgeID)
 	record.snapshot.Status = status
 	record.snapshot.Error = message
+	record.snapshot.Log = log
 	now := time.Now().UTC()
 	record.snapshot.FinishedAt = &now
 	if progress != nil {

@@ -46,19 +46,30 @@ type RunStats struct {
 	Speed      float64 `json:"speed"`
 }
 
+// RunLogEntry 是一次运行里单条失败传输的摘要，与 jobs.LogEntry 字段一致；
+// 历史包不反向依赖 jobs，因此独立声明。
+type RunLogEntry struct {
+	Name  string `json:"name"`
+	What  string `json:"what,omitempty"`
+	Error string `json:"error,omitempty"`
+	Size  uint64 `json:"size,omitempty"`
+}
+
 // Run 记录一次同步任务的执行。ID 与 job id 一致，Trigger 说明触发来源。
 type Run struct {
-	ID         string     `json:"id"`
-	TaskID     string     `json:"task_id"`
-	Operation  string     `json:"operation"`
-	Source     Locator    `json:"source"`
-	Target     Locator    `json:"target"`
-	Trigger    string     `json:"trigger"`
-	Status     string     `json:"status"`
-	StartedAt  time.Time  `json:"started_at"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	Error      string     `json:"error,omitempty"`
-	Stats      *RunStats  `json:"stats,omitempty"`
+	ID         string        `json:"id"`
+	TaskID     string        `json:"task_id"`
+	Operation  string        `json:"operation"`
+	Source     Locator       `json:"source"`
+	Target     Locator       `json:"target"`
+	Trigger    string        `json:"trigger"`
+	Status     string        `json:"status"`
+	StartedAt  time.Time     `json:"started_at"`
+	FinishedAt *time.Time    `json:"finished_at,omitempty"`
+	Error      string        `json:"error,omitempty"`
+	Stats      *RunStats     `json:"stats,omitempty"`
+	DryRun     bool          `json:"dry_run,omitempty"`
+	Log        []RunLogEntry `json:"log,omitempty"`
 }
 
 // Locator 是运行记录里源/目标端点的 JSON 形式，与 paths.Locator 及
@@ -78,6 +89,7 @@ type FinishInput struct {
 	Error      string
 	FinishedAt time.Time
 	Stats      *RunStats
+	Log        []RunLogEntry
 }
 
 // Store 包装 bbolt 数据库。零值与 nil 的 Store 都是安全空操作。
@@ -161,6 +173,7 @@ func (s *Store) Finish(in FinishInput) error {
 		run.Error = in.Error
 		run.FinishedAt = &finishedAt
 		run.Stats = in.Stats
+		run.Log = in.Log
 		updated, err := json.Marshal(run)
 		if err != nil {
 			return err

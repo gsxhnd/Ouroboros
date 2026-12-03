@@ -47,10 +47,11 @@ func (s *Store) pollUntilDone(jobID, edgeID string) {
 
 // observation is what one poll learned about a job from rclone.
 type observation struct {
-	progress Progress
-	finished bool
-	success  bool
-	err      *string
+	progress  Progress
+	finished  bool
+	success   bool
+	err       *string
+	lastError string
 }
 
 // observe asks rclone for the job's grouped stats and, once rclone has
@@ -59,6 +60,9 @@ type observation struct {
 func (s *Store) observe(jobID string, rcloneJobID *int64) (observed observation, unavailable bool) {
 	if stats, err := s.rc.CallInternal(s.ctx, "core/stats", map[string]any{"group": jobID, "short": true}); err == nil && stats.OK() {
 		observed.progress = parseStats(stats.Body)
+		if message, ok := stats.Body["lastError"].(string); ok {
+			observed.lastError = message
+		}
 	}
 	if rcloneJobID == nil {
 		return observed, false
@@ -81,7 +85,7 @@ func (s *Store) observe(jobID string, rcloneJobID *int64) (observed observation,
 // expire ends a job whose rclone process disappeared.
 func (s *Store) expire(jobID, edgeID string) {
 	message := "rclone became unavailable"
-	_, _ = s.finish(jobID, edgeID, StatusExpired, &message, nil)
+	_, _ = s.finish(jobID, edgeID, StatusExpired, &message, nil, nil)
 }
 
 // publishProgress stores and emits the latest progress. It also enforces the
@@ -151,6 +155,10 @@ func (s *Store) complete(jobID, edgeID string, observed observation) {
 		status = StatusPartialFailed
 	}
 	jobErr := observed.err
+	if jobErr == nil && observed.lastError != "" {
+		message := observed.lastError
+		jobErr = &message
+	}
 	if final := reconcileCancel(s.currentStatus(jobID), status); final != status {
 		status = final
 		jobErr = nil
@@ -159,8 +167,47 @@ func (s *Store) complete(jobID, edgeID string, observed observation) {
 }
 
 func (s *Store) finishAndNotify(jobID, edgeID string, status Status, message *string, progress *Progress) {
-	snapshot, err := s.finish(jobID, edgeID, status, message, progress)
+	// 收尾时从 rclone 抓一次本分组已完成传输里的失败条目作为运行日志；
+	// rclone 不可用时静默放弃，日志是增强信息不是关键路径。
+	entries := s.captureLog(jobID)
+	snapshot, err := s.finish(jobID, edgeID, status, message, progress, entries)
 	if err == nil {
 		s.notifyFinished(edgeID, snapshot)
 	}
+}
+
+// captureLog 把一次运行的失败传输摘要取回来（文件名、阶段、错误、大小），
+// 最多保留 maxRunLogEntries 条，只保留有错误信息的条目。
+func (s *Store) captureLog(group string) []LogEntry {
+	response, err := s.rc.CallInternal(s.ctx, "core/transferred", map[string]any{"group": group})
+	if err != nil || !response.OK() {
+		return nil
+	}
+	raw, _ := response.Body["transferred"].([]any)
+	entries := make([]LogEntry, 0, len(raw))
+	for _, item := range raw {
+		object, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		message, _ := object["error"].(string)
+		if message == "" {
+			continue
+		}
+		name, _ := object["name"].(string)
+		what, _ := object["what"].(string)
+		entries = append(entries, LogEntry{
+			Name:  name,
+			What:  what,
+			Error: message,
+			Size:  asUint(object["size"]),
+		})
+		if len(entries) >= maxRunLogEntries {
+			break
+		}
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	return entries
 }

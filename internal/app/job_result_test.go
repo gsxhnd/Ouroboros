@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,7 +12,9 @@ import (
 
 	"github.com/gsxhnd/ourboros/internal/history"
 	"github.com/gsxhnd/ourboros/internal/jobs"
+	"github.com/gsxhnd/ourboros/internal/notify"
 	"github.com/gsxhnd/ourboros/internal/paths"
+	"github.com/gsxhnd/ourboros/internal/settings"
 	"github.com/gsxhnd/ourboros/internal/workspace"
 )
 
@@ -49,7 +54,7 @@ func TestRecordJobResultStoresOutcomeOnTheTask(t *testing.T) {
 		Status: jobs.StatusRunning, Trigger: jobs.TriggerManual, StartedAt: started,
 		Source: paths.Locator{Kind: paths.KindLocal, FS: local},
 	})
-	recordJobResult(ws, hist)(task.ID, jobs.Snapshot{
+	recordJobResult(ws, hist, nil, nil)(task.ID, jobs.Snapshot{
 		ID: "job-1", Status: jobs.StatusFailed, FinishedAt: &finished,
 		Error: &message, StartedAt: started,
 		Progress: jobs.Progress{Bytes: 2048, Transfers: 2},
@@ -80,7 +85,7 @@ func TestRecordJobResultIgnoresUnknownTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A task deleted while its job was running must not panic or corrupt state.
-	recordJobResult(ws, nil)("gone", jobs.Snapshot{ID: "job-1", Status: jobs.StatusSucceeded})
+	recordJobResult(ws, nil, nil, nil)("gone", jobs.Snapshot{ID: "job-1", Status: jobs.StatusSucceeded})
 }
 
 func TestRecordJobStartWritesRunningRecord(t *testing.T) {
@@ -126,3 +131,86 @@ func TestAppOpensHistoryInDataDir(t *testing.T) {
 		t.Fatalf("history store should be writable: %v", err)
 	}
 }
+
+// 任务收尾的通知决策：失败（含部分失败/过期）触发、成功默认不触发、
+// 预演与主动取消不触发、OnSuccess 显式开启时成功也触发。
+func TestRecordJobResultNotificationDecisions(t *testing.T) {
+	dir := t.TempDir()
+	ws, err := workspace.LoadOrCreate(filepath.Join(dir, "workspace.json"), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _, err := ws.CreateSyncTask(workspace.CreateSyncTask{
+		Name:      "notify-task",
+		Operation: workspace.OpCopy,
+		Source:    workspace.TaskEndpoint{Kind: "local", Path: filepath.Join(dir, "src")},
+		Target:    workspace.TaskEndpoint{Kind: "local", Path: filepath.Join(dir, "dst")},
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	notified := make(chan notify.Event, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var event notify.Event
+		_ = json.NewDecoder(r.Body).Decode(&event)
+		notified <- event
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	settingsStore, err := settings.LoadOrCreate(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := notify.Config{Enabled: true, URL: server.URL}
+	if _, err := settingsStore.Patch(settings.Patch{Notifications: &cfg}); err != nil {
+		t.Fatal(err)
+	}
+	notifier := notify.NewSender()
+	finish := recordJobResult(ws, nil, settingsStore, notifier)
+
+	send := func(snapshot jobs.Snapshot) *notify.Event {
+		finish(task.ID, snapshot)
+		select {
+		case event := <-notified:
+			return &event
+		case <-time.After(2 * time.Second):
+			return nil
+		}
+	}
+
+	// 失败要通知，带任务名与错误信息。
+	event := send(jobs.Snapshot{ID: "j1", Status: jobs.StatusFailed, EdgeID: task.ID,
+		Operation: workspace.OpCopy, Error: ptrString("boom"),
+		StartedAt: time.Now().UTC(), Progress: jobs.Progress{Bytes: 10, Errors: 1}})
+	if event == nil {
+		t.Fatal("failed job should notify")
+	}
+	if event.TaskName != "notify-task" || event.Error != "boom" || event.Status != "failed" {
+		t.Fatalf("event = %+v", event)
+	}
+
+	// 成功默认不通知。
+	if got := send(jobs.Snapshot{ID: "j2", Status: jobs.StatusSucceeded, StartedAt: time.Now().UTC()}); got != nil {
+		t.Fatalf("success should not notify by default: %+v", got)
+	}
+	// 预演与取消不通知。
+	if got := send(jobs.Snapshot{ID: "j3", Status: jobs.StatusFailed, DryRun: true, StartedAt: time.Now().UTC()}); got != nil {
+		t.Fatalf("dry-run should not notify: %+v", got)
+	}
+	if got := send(jobs.Snapshot{ID: "j4", Status: jobs.StatusCancelled, StartedAt: time.Now().UTC()}); got != nil {
+		t.Fatalf("cancelled should not notify: %+v", got)
+	}
+
+	// 开启 OnSuccess 后成功也通知。
+	cfg.OnSuccess = true
+	if _, err := settingsStore.Patch(settings.Patch{Notifications: &cfg}); err != nil {
+		t.Fatal(err)
+	}
+	if got := send(jobs.Snapshot{ID: "j5", Status: jobs.StatusSucceeded, StartedAt: time.Now().UTC()}); got == nil {
+		t.Fatal("success should notify when on_success is set")
+	}
+}
+
+func ptrString(value string) *string { return &value }

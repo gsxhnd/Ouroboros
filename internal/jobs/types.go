@@ -39,6 +39,19 @@ type Progress struct {
 	ETASeconds *float64 `json:"eta_seconds"`
 }
 
+// LogEntry 是一次运行里单条失败传输的摘要，来自 rclone 的
+// core/transferred 统计，随终态快照写入执行历史。
+type LogEntry struct {
+	Name  string `json:"name"`
+	What  string `json:"what,omitempty"`
+	Error string `json:"error,omitempty"`
+	Size  uint64 `json:"size,omitempty"`
+}
+
+// maxRunLogEntries 限制单次运行保留的失败条目数：rclone 每组最多返回
+// 100 条完成传输，这里再截断，避免历史记录与 SSE 负载过大。
+const maxRunLogEntries = 20
+
 type Snapshot struct {
 	ID          string              `json:"id"`
 	EdgeID      string              `json:"edge_id"`
@@ -46,10 +59,12 @@ type Snapshot struct {
 	Status      Status              `json:"status"`
 	Destructive bool                `json:"destructive"`
 	Trigger     Trigger             `json:"trigger,omitempty"`
+	DryRun      bool                `json:"dry_run,omitempty"`
 	Source      paths.Locator       `json:"source"`
 	Target      paths.Locator       `json:"target"`
 	Impact      string              `json:"impact"`
 	Progress    Progress            `json:"progress"`
+	Log         []LogEntry          `json:"log,omitempty"`
 	Error       *string             `json:"error,omitempty"`
 	StartedAt   time.Time           `json:"started_at"`
 	FinishedAt  *time.Time          `json:"finished_at,omitempty"`
@@ -72,8 +87,19 @@ type Options struct {
 	// MaxTransfer 单次同步大小上限（rclone 容量字符串，"off"/"" 表示不限）。
 	// 通过 _config 按调用生效，按本任务自身的传输量计算。
 	MaxTransfer string
+	// Filters 过滤规则（include/exclude/大小），通过 RC 的 _filter 参数只对
+	// 本次调用生效。双向同步不接受过滤器。
+	Filters *workspace.SyncFilters
+	// Tuning rclone 运行参数覆盖（并行度、删除保护、比较策略），通过
+	// _config 只对本次调用生效。
+	Tuning *workspace.SyncTuning
+	// Checksum 用校验和比较代替大小/修改时间，通过 _config 按调用生效。
+	Checksum bool
 	// Resync 仅对 bisync 有意义：执行重新初始化运行，建立两侧基线。
 	Resync bool
+	// DryRun 预演运行：rclone 只报告会做什么，不实际改动数据，通过
+	// _config 按调用生效。
+	DryRun bool
 	// Trigger 触发来源（手动 / 计划），随快照写入执行历史。
 	Trigger Trigger
 }

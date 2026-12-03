@@ -49,7 +49,8 @@ func (s *SyncTasks) Delete(id string, revision uint64) (workspace.Document, erro
 
 // Run validates the saved task and starts it with its persisted limits. A
 // two-way sync must establish its baseline with an explicit initial resync.
-func (s *SyncTasks) Run(_ context.Context, taskID string, resync bool) (jobs.Snapshot, error) {
+// dryRun 让 rclone 只报告将要发生的变更，不实际写入。
+func (s *SyncTasks) Run(_ context.Context, taskID string, resync bool, dryRun bool) (jobs.Snapshot, error) {
 	doc := s.state.Workspace.Get()
 	edge := doc.Edge(taskID)
 	if edge == nil {
@@ -78,7 +79,11 @@ func (s *SyncTasks) Run(_ context.Context, taskID string, resync bool) (jobs.Sna
 	return s.state.Jobs.Start(taskID, edge.Sync.Operation, source, target, jobs.Options{
 		BWLimit:     edge.Sync.BWLimit,
 		MaxTransfer: edge.Sync.MaxTransfer,
+		Filters:     edge.Sync.Filters,
+		Tuning:      edge.Sync.Tuning,
+		Checksum:    edge.Sync.Checksum,
 		Resync:      resync,
+		DryRun:      dryRun,
 		Trigger:     jobs.TriggerManual,
 	})
 }

@@ -2,6 +2,7 @@ package rclone
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"sync"
 	"time"
@@ -182,6 +183,18 @@ func (s *Supervisor) CallInternal(ctx context.Context, command string, body any)
 		return Response{}, err
 	}
 	return s.client.Call(ctx, rcURL, auth, command, body)
+}
+
+// CallUpload 把 multipart 文件流转发给 RC 的上传端点（operations/uploadfile）。
+// fs/remote 等 RC 参数通过 URL query 传递：rclone 把请求体的每个 multipart
+// part 都当作待上传文件，form 字段不会进入它的参数解析。
+func (s *Supervisor) CallUpload(ctx context.Context, command string, params map[string]string, fileName string, content io.Reader) (Response, error) {
+	s.reap()
+	rcURL, auth, err := s.endpoint()
+	if err != nil {
+		return Response{}, err
+	}
+	return s.client.CallUpload(ctx, rcURL, auth, command, params, fileName, content)
 }
 
 func (s *Supervisor) Status() Status {

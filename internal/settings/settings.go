@@ -3,12 +3,15 @@ package settings
 import (
 	"bytes"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gsxhnd/ourboros/internal/core"
+	"github.com/gsxhnd/ourboros/internal/notify"
 	"github.com/gsxhnd/ourboros/internal/persist"
 )
 
@@ -24,14 +27,15 @@ const (
 )
 
 type Document struct {
-	SchemaVersion uint32     `json:"schema_version"`
-	RcloneSource  SourceKind `json:"rclone_source"`
-	RcloneBin     *string    `json:"rclone_bin"`
-	RcloneConfig  *string    `json:"rclone_config"`
-	RcloneRCURL   *string    `json:"rclone_rc_url"`
-	AutoStart     bool       `json:"auto_start"`
-	WorkspacePath *string    `json:"workspace_path"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	SchemaVersion uint32        `json:"schema_version"`
+	RcloneSource  SourceKind    `json:"rclone_source"`
+	RcloneBin     *string       `json:"rclone_bin"`
+	RcloneConfig  *string       `json:"rclone_config"`
+	RcloneRCURL   *string       `json:"rclone_rc_url"`
+	AutoStart     bool          `json:"auto_start"`
+	WorkspacePath *string       `json:"workspace_path"`
+	Notifications notify.Config `json:"notifications"`
+	UpdatedAt     time.Time     `json:"updated_at"`
 }
 
 // ResolveWorkspacePath returns where the workspace file lives: the configured
@@ -80,6 +84,7 @@ type Patch struct {
 	RcloneRCURL   Nullable[string] `json:"rclone_rc_url"`
 	AutoStart     *bool            `json:"auto_start"`
 	WorkspacePath Nullable[string] `json:"workspace_path"`
+	Notifications *notify.Config   `json:"notifications"`
 }
 
 type Store struct {
@@ -134,6 +139,12 @@ func (s *Store) Patch(patch Patch) (Document, error) {
 	if patch.WorkspacePath.Set {
 		s.doc.WorkspacePath = patch.WorkspacePath.Value
 	}
+	if patch.Notifications != nil {
+		if err := ValidateNotifyConfig(*patch.Notifications); err != nil {
+			return Document{}, err
+		}
+		s.doc.Notifications = *patch.Notifications
+	}
 	s.doc.UpdatedAt = time.Now().UTC()
 	if err := persist.AtomicWriteJSON(s.path, s.doc); err != nil {
 		return Document{}, err
@@ -172,6 +183,18 @@ func migrate(value map[string]any, version uint32) error {
 	case SchemaVersion:
 	default:
 		return core.UnsupportedSchema("settings", version)
+	}
+	return nil
+}
+
+// ValidateNotifyConfig 校验通知配置：URL 必须是 http(s)，开关打开时不能为空。
+func ValidateNotifyConfig(config notify.Config) error {
+	if !config.Enabled {
+		return nil
+	}
+	parsed, err := url.Parse(strings.TrimSpace(config.URL))
+	if err != nil || parsed.Scheme != "http" && parsed.Scheme != "https" || parsed.Host == "" {
+		return core.InvalidRequest("notification url must be a valid http(s) url")
 	}
 	return nil
 }
