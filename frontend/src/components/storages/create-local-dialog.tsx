@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { LocalPathField } from "@/components/common/local-path-field"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -86,12 +87,13 @@ function CreateLocalForm({
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="storage-local-path">{t("storage.localPath")}</Label>
-          <Input
+          <LocalPathField
             id="storage-local-path"
+            className="font-mono"
+            aria-label={t("storage.localPath")}
             value={path}
             placeholder={t("storage.localPathPlaceholder")}
-            className="font-mono"
-            onChange={(event) => setPath(event.target.value)}
+            onChange={setPath}
           />
           <p className="text-xs text-muted-foreground">
             {t("storage.localPathHint")}

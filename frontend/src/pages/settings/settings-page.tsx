@@ -1,10 +1,21 @@
+import { Suspense } from "react"
 import { useTranslation } from "react-i18next"
 import { NavLink, Outlet } from "react-router"
 import { BellIcon, BinaryIcon, CableIcon, ServerIcon } from "lucide-react"
 
 import { PageHeader } from "@/components/common/page-header"
 import { ActivePill } from "@/components/motion/reveal"
+import { Spinner } from "@/components/ui/spinner"
 import { cn } from "cn"
+
+/** 分区 chunk 加载占位，与 AppShell 的页面占位同一风格。 */
+function SectionLoading() {
+  return (
+    <div className="flex justify-center p-10">
+      <Spinner className="size-5" />
+    </div>
+  )
+}
 
 /** 设置页的二级分区：顺序即导航顺序，路径是 /settings 下的子路由。 */
 const SECTIONS = [
@@ -80,7 +91,9 @@ export function SettingsPage() {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 pb-1">
-          <Outlet />
+          <Suspense fallback={<SectionLoading />}>
+            <Outlet />
+          </Suspense>
         </div>
       </div>
     </div>

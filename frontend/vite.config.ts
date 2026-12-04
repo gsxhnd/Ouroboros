@@ -18,6 +18,11 @@ export default defineConfig({
       "@": path.resolve(import.meta.dirname, "./src"),
     },
   },
+  build: {
+    // 主 chunk（外壳 + i18n 资源 + react 等）约 540KB；页面与 d3 已按路由
+    // 拆分，警告阈值只对主包生效，调到 600 避免每次构建误报。
+    chunkSizeWarningLimit: 600,
+  },
   server: {
     host: "127.0.0.1",
     port: 1420,

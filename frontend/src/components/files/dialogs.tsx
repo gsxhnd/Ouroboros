@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import { LocalPathField } from "@/components/common/local-path-field"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -114,11 +115,11 @@ export function TransferDialog({
         </DialogHeader>
         <div className="flex flex-col gap-2">
           <Label>{t("files.target")}</Label>
-          <Input
+          <LocalPathField
+            className="font-mono"
             value={state?.target ?? ""}
             placeholder={t("files.targetPlaceholder")}
-            onChange={(event) => onTargetChange(event.target.value)}
-            className="font-mono"
+            onChange={onTargetChange}
           />
           <p className="text-xs text-muted-foreground">
             {t("files.targetHelp")}

@@ -1,0 +1,31 @@
+# dekit 开发进程编排，等价于 `task dev:server`：
+# Go API（127.0.0.1:8080）+ Vite dev server（127.0.0.1:1420）。
+# 用法：
+#   dekit up      # 后台启动 runner，先装依赖、等 API 就绪再起 Vite
+#   dekit         # 打开 TUI 看实时输出
+#   dekit ls      # 查看任务状态
+#   dekit down    # 停止全部任务
+# 浏览器访问 http://127.0.0.1:1420，Vite 会把 /api 与 /health 代理到 API。
+
+tasks:
+  install:
+    type: job
+    label: frontend deps
+    cwd: frontend
+    cmd: ["npm", "install"]
+
+  api:
+    label: Go API (8080)
+    cmd: ["go", "run", "./cmd/ourboros", "server"]
+    ready: { tcp: 8080 }
+    autostart: true
+    autorestart: on-failure
+
+  web:
+    label: Vite dev (1420)
+    cwd: frontend
+    cmd: ["npm", "run", "dev"]
+    deps: [install, api]
+    ready: { tcp: 1420 }
+    autostart: true
+    autorestart: on-failure

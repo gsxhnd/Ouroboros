@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { WarningNote } from "@/components/common/notes"
+import { LocalPathField } from "@/components/common/local-path-field"
 import { SelectField } from "@/components/common/select-field"
 import { Button } from "@/components/ui/button"
 import {
@@ -141,12 +142,13 @@ function MountForm({
 
         <div className="flex flex-col gap-2 rounded-xl border p-3">
           <Label htmlFor="mount-target">{t("mounts.target")}</Label>
-          <Input
+          <LocalPathField
             id="mount-target"
             className="font-mono"
+            aria-label={t("mounts.target")}
             value={localPath}
             placeholder={t("sync.localPathPlaceholder")}
-            onChange={(event) => setLocalPath(event.target.value)}
+            onChange={setLocalPath}
           />
         </div>
 

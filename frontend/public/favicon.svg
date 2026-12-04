@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- 衔尾环：断开的圆环 + 头部圆点，品牌靛蓝 -->
+  <circle cx="32" cy="32" r="20" fill="none" stroke="#335dca" stroke-width="8" stroke-linecap="round" stroke-dasharray="101 25" />
+  <circle cx="48.5" cy="20.7" r="7.5" fill="#335dca" />
+</svg>

@@ -1,3 +1,5 @@
 [tools]
 node = "24"
 go = "1.26"
+
+dekit = "latest"

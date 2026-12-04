@@ -17,6 +17,13 @@
     "type": "类型",
     "actions": "操作",
     "send": "发送",
+    "favoriteAdd": "收藏到存储",
+    "favoriteAdded": "已添加到存储：{{path}}",
+    "favoriteRemove": "从存储移除",
+    "favoriteRemoved": "已从存储移除：{{path}}",
+    "favoritesEmpty": "暂无收藏路径",
+    "homeDirectory": "家目录",
+    "pathFavorites": "收藏的路径",
     "confirmName": "输入名称以确认"
   },
   "nav": {
@@ -534,6 +541,7 @@
     "bisyncResyncRequired": "双向同步需要先执行一次 resync 初始化才能运行。",
     "workspaceConflict": "任务列表已在其他地方修改，请刷新后重试。",
     "remoteInUse": "该 remote 正被同步任务或挂载使用，请先删除相关任务。",
-    "nodeInUse": "该存储正被同步任务或挂载使用，请先删除相关任务。"
+    "nodeInUse": "该存储正被同步任务或挂载使用，请先删除相关任务。",
+    "pageLoadFailed": "页面资源加载失败，可能已发布新版本，刷新即可继续。"
   }
 }

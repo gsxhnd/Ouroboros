@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 
+import { LocalPathField } from "@/components/common/local-path-field"
 import { SelectField } from "@/components/common/select-field"
 import { Input } from "@/components/ui/input"
 import type { EndpointValue } from "@/lib/sync/task-form-model"
@@ -30,12 +31,10 @@ export function EndpointEditor({
           onChange={(kind) => onChange({ ...value, kind })}
         />
         {value.kind === "local" ? (
-          <Input
+          <LocalPathField
             value={value.path}
             placeholder={t("sync.localPathPlaceholder")}
-            onChange={(event) =>
-              onChange({ ...value, path: event.target.value })
-            }
+            onChange={(path) => onChange({ ...value, path })}
           />
         ) : (
           <div className="grid gap-2 sm:grid-cols-2">

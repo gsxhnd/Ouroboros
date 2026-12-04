@@ -23,6 +23,7 @@ import { FileTable, type SortKey } from "@/components/files/file-table"
 import { MOTION_EASE } from "@/components/motion/reveal"
 import { PageContainer, PageHeader } from "@/components/common/page-header"
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
+import { LocalPathField } from "@/components/common/local-path-field"
 import { SelectField } from "@/components/common/select-field"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -31,7 +32,6 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
@@ -39,6 +39,7 @@ import { withAccessToken } from "@/lib/http/transport"
 import { getAuthToken } from "@/lib/auth"
 import { call, errorMessage } from "@/lib/http/client"
 import { joinPath, parentPath, splitPath } from "@/lib/paths"
+import { useStorageStore } from "@/stores/storage-store"
 import {
   itemName,
   joinRemote,
@@ -67,6 +68,12 @@ export function FilesPage() {
   const [filter, setFilter] = useState("")
   const [uploading, setUploading] = useState(0)
   const uploadInputRef = useRef<HTMLInputElement>(null)
+
+  // 家目录来自 /api/system/info（随 storage-store 一起加载），收藏的本地
+  // 路径就是存储页的本地节点。
+  const homeDir = useStorageStore((s) => s.homeDir)
+  const storageLoaded = useStorageStore((s) => s.loaded)
+  const loadStorage = useStorageStore((s) => s.load)
 
   const currentFs = () => (fsKind === "remote" ? remoteName : localPath.trim())
   const currentRemote = () => (fsKind === "remote" ? remotePath : "")
@@ -108,6 +115,12 @@ export function FilesPage() {
     }
     void run()
   }, [loadRemotes])
+
+  useEffect(() => {
+    if (!storageLoaded) {
+      void loadStorage()
+    }
+  }, [storageLoaded, loadStorage])
 
   useEffect(() => {
     const run = async () => {
@@ -402,7 +415,13 @@ export function FilesPage() {
                 { value: "remote", label: t("files.sourceRemote") },
                 { value: "local", label: t("files.sourceLocal") },
               ]}
-              onChange={setFsKind}
+              onChange={(next) => {
+                setFsKind(next)
+                // 切到本地模式时空路径默认填家目录；家目录未知时退回 ~（后端会展开）。
+                if (next === "local") {
+                  setLocalPath((current) => current.trim() || homeDir || "~")
+                }
+              }}
             />
             {fsKind === "remote" ? (
               <SelectField
@@ -421,12 +440,14 @@ export function FilesPage() {
               />
             ) : (
               <div className="flex w-full flex-col gap-1.5 sm:w-72">
-                <Label>{t("files.localDir")}</Label>
-                <Input
+                <Label htmlFor="files-local-dir">{t("files.localDir")}</Label>
+                <LocalPathField
+                  id="files-local-dir"
                   className="font-mono"
+                  aria-label={t("files.localDir")}
                   placeholder="/absolute/path"
                   value={localPath}
-                  onChange={(e) => setLocalPath(e.target.value)}
+                  onChange={setLocalPath}
                 />
               </div>
             )}
@@ -466,7 +487,7 @@ export function FilesPage() {
           </div>
         </CardContent>
         <Separator />
-        <div className="flex min-w-0 items-center gap-2 px-3 py-2">
+        <div className="flex min-w-0 flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:gap-2">
           <Button
             variant="ghost"
             size="icon-sm"
@@ -542,7 +563,7 @@ export function FilesPage() {
               ))
             )}
           </div>
-          <InputGroup className="w-40 shrink-0 sm:w-56">
+          <InputGroup className="w-full shrink-0 sm:w-56">
             <InputGroupAddon>
               <SearchIcon />
             </InputGroupAddon>

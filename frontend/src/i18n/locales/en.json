@@ -17,6 +17,13 @@
     "type": "Type",
     "actions": "Actions",
     "send": "Send",
+    "favoriteAdd": "Save to storage",
+    "favoriteAdded": "Saved to storage: {{path}}",
+    "favoriteRemove": "Remove from storage",
+    "favoriteRemoved": "Removed from storage: {{path}}",
+    "favoritesEmpty": "No favorite paths yet",
+    "homeDirectory": "Home directory",
+    "pathFavorites": "Favorite paths",
     "confirmName": "Type the name to confirm"
   },
   "nav": {
@@ -538,6 +545,7 @@
     "bisyncResyncRequired": "This two-way sync needs an initial resync run before it can execute.",
     "workspaceConflict": "The task list changed elsewhere. Reload and try again.",
     "remoteInUse": "This remote is used by sync tasks or mounts. Delete those first.",
-    "nodeInUse": "This storage is used by sync tasks or mounts. Delete those first."
+    "nodeInUse": "This storage is used by sync tasks or mounts. Delete those first.",
+    "pageLoadFailed": "Failed to load page resources. A new version may have been deployed — refresh to continue."
   }
 }

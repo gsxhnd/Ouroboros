@@ -18,6 +18,9 @@ type ThemeProviderState = {
 const COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)"
 const THEME_VALUES: Theme[] = ["dark", "light", "system"]
 
+/** 浏览器地址栏 / 系统状态栏的颜色，与 index.css 的 --background 保持一致。 */
+const THEME_COLORS = { light: "#fafbfd", dark: "#0b0e15" } as const
+
 const ThemeProviderContext = React.createContext<
   ThemeProviderState | undefined
 >(undefined)
@@ -111,6 +114,9 @@ export function ThemeProvider({
 
       root.classList.remove("light", "dark")
       root.classList.add(resolvedTheme)
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", THEME_COLORS[resolvedTheme])
 
       if (restoreTransitions) {
         restoreTransitions()

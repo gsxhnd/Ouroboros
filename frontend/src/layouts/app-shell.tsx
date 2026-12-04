@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useRef, useState, Suspense } from "react"
 import { flushSync } from "react-dom"
 import { Outlet } from "react-router"
 import { useReducedMotion } from "motion/react"
@@ -17,6 +17,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable"
+import { Spinner } from "@/components/ui/spinner"
 import { startRcloneStatusPolling } from "@/stores/rclone-store"
 import { useMediaQuery } from "@/lib/use-media-query"
 
@@ -72,18 +73,29 @@ function writeStorage(key: string, value: string) {
   }
 }
 
+/** 路由 chunk 加载期间的占位：只替换页面区，外壳保持不动。 */
+function PageLoading() {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      <Spinner className="size-5" />
+    </div>
+  )
+}
+
 /**
  * 页面视口与折叠状态无关：折叠只是改侧栏面板的宽度。memo 隔离后，
  * 折叠动画前后 AppShell 的状态翻转（动画开关、折叠图标）不再连带
  * 整棵页面子树同步重渲染——重内容页面（表格、图表）上那些渲染块
  * 正好砸在动画帧之间，是折叠时画面抖动的主因。路由导航走 context，
- * 能穿透 memo 边界，切页不受影响。
+ * 能穿透 memo 边界，切页不受影响。懒加载页面的 Suspense 也在这里。
  */
 const PageViewport = memo(function PageViewport() {
   return (
     <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40 select-text">
       <PageTransition>
-        <Outlet />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </PageTransition>
     </main>
   )
