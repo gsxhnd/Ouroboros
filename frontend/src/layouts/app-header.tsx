@@ -10,6 +10,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
 
 import { CommandPalette } from "@/layouts/command-palette"
+import { RcloneStatusChip } from "@/layouts/rclone-status-chip"
 import { Button } from "@/components/ui/button"
 import { MOTION_EASE } from "@/components/motion/reveal"
 import { useTheme } from "@/app/providers/theme-provider"
@@ -43,7 +44,7 @@ function ThemeGlyph({ dark }: { dark: boolean }) {
   )
 }
 
-/** 品牌：衔尾环图标 + 名称，点一下回到首页（/ 会重定向到任务列表）。 */
+/** 品牌：衔尾环图标 + 名称，点一下回到首页（/ 会重定向到概览）。 */
 function Brand() {
   return (
     <Link
@@ -69,7 +70,7 @@ function Brand() {
  * 展开，移动端唤出抽屉）与品牌，右侧一簇快捷控制（命令面板、主题切换）。
  * 桌面壳时代为了给红绿灯让位，曾把侧边栏拉到全高、顶栏只占主区列，
  * 回到浏览器后没有这个约束，顶栏与下方两栏对齐反而更稳。
- * rclone 启停归概览页与命令面板，服务状态常驻侧边栏底部，语言切换收进
+ * rclone 状态常驻顶栏中间的状态芯片（点开可看详情与启停），语言切换收进
  * 命令面板。图标按钮的名称用统一的悬浮提示（Hint）。
  */
 export function AppHeader({
@@ -117,6 +118,9 @@ export function AppHeader({
           </Button>
         </Hint>
         <Brand />
+      </div>
+      <div className="flex min-w-0 flex-1 justify-center px-2">
+        <RcloneStatusChip />
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <CommandPalette />

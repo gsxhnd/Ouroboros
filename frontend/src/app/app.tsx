@@ -102,7 +102,7 @@ export function App() {
         <DocumentTitle />
         <Routes>
           <Route element={<AppShell />}>
-            <Route index element={<Navigate to="/tasks" replace />} />
+            <Route index element={<Navigate to="/overview" replace />} />
             <Route path="tasks" element={<SyncPage />} />
             <Route path="tasks/:taskId" element={<TaskDetailPage />} />
             <Route path="files" element={<FilesPage />} />
@@ -117,7 +117,7 @@ export function App() {
               <Route path="runtime" element={<RuntimeSection />} />
             </Route>
             <Route path="api" element={<ApiPlaygroundPage />} />
-            <Route path="*" element={<Navigate to="/tasks" replace />} />
+            <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>
         </Routes>
       </BrowserRouter>

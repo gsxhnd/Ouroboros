@@ -62,7 +62,8 @@
     "connected": "rclone connected",
     "running": "rclone running",
     "stopped": "rclone stopped",
-    "rcloneVersion": "rclone {{version}}"
+    "rcloneVersion": "rclone {{version}}",
+    "rcloneStatus": "rclone status and details"
   },
   "command": {
     "open": "Open quick command palette",

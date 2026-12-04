@@ -62,7 +62,8 @@
     "connected": "rclone 已连接",
     "running": "rclone 运行中",
     "stopped": "rclone 已停止",
-    "rcloneVersion": "rclone {{version}}"
+    "rcloneVersion": "rclone {{version}}",
+    "rcloneStatus": "rclone 状态与详情"
   },
   "command": {
     "open": "打开快速命令面板",

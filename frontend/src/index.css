@@ -259,6 +259,184 @@
   animation: flow-dash 1s linear infinite;
 }
 
+/* ===== 概览页动效 ===== */
+
+/* 页面氛围：三团极淡的品牌色缓慢漂移，替掉一整块静态灰底。 */
+.overview-page-bg {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(
+      38rem 26rem at 10% -10%,
+      color-mix(in oklab, var(--primary) 10%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      32rem 24rem at 95% 5%,
+      color-mix(in oklab, var(--chart-2) 9%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      34rem 22rem at 65% 110%,
+      color-mix(in oklab, var(--chart-3) 7%, transparent),
+      transparent 70%
+    );
+  background-repeat: no-repeat;
+  background-size: 135% 135%;
+  animation: overview-ambient 22s ease-in-out infinite alternate;
+}
+
+@keyframes overview-ambient {
+  0% {
+    background-position:
+      0% 0%,
+      100% 0%,
+      55% 100%;
+  }
+  100% {
+    background-position:
+      12% 8%,
+      88% 12%,
+      40% 88%;
+  }
+}
+
+/* 卡片角落柔光：静态渐变，不做周期性扫光，避免每隔几秒闪过一道彩光。 */
+.overview-glow-card {
+  background-image: radial-gradient(
+    75% 120% at 100% 0%,
+    color-mix(in oklab, var(--glow, var(--primary)) 12%, transparent),
+    transparent 68%
+  );
+}
+
+/* 三段状态灯：点亮的段带状态色和外发光，未点亮的保持低调。 */
+.overview-signal-bar {
+  background: var(--signal-tone);
+  box-shadow: 0 0 8px -2px var(--signal-tone);
+}
+
+@keyframes overview-signal-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.overview-signal-pulse {
+  animation: overview-signal-pulse 1.4s ease-in-out infinite;
+}
+
+/* 连接状态光环：锥形渐变裁成细圈，整圈旋转时带一颗卫星点。 */
+.overview-orbit-ring {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in oklab, var(--orb-tone) 85%, transparent) 90deg,
+    transparent 190deg,
+    transparent 360deg
+  );
+  -webkit-mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2px),
+    #000 calc(100% - 2px)
+  );
+  mask: radial-gradient(
+    farthest-side,
+    transparent calc(100% - 2px),
+    #000 calc(100% - 2px)
+  );
+  animation: overview-spin 3.2s linear infinite;
+}
+
+.overview-orbit-dot {
+  animation: overview-spin 3.2s linear infinite;
+}
+
+.overview-orbit-dot::after,
+.overview-hub-orbit::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  left: calc(50% - 3px);
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--orb-tone, var(--chart-1));
+  box-shadow: 0 0 8px var(--orb-tone, var(--chart-1));
+}
+
+@keyframes overview-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 链路中轴上穿行的粒子与枢纽外圈的卫星轨道。 */
+.overview-particle {
+  top: 50%;
+  left: 0;
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 9999px;
+  background: var(--chart-1);
+  box-shadow: 0 0 8px color-mix(in oklab, var(--chart-1) 70%, transparent);
+  animation: overview-particle 2.7s linear infinite;
+}
+
+@keyframes overview-particle {
+  0% {
+    left: 0;
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  12%,
+  88% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    left: 100%;
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+
+.overview-hub-orbit {
+  animation: overview-spin 9s linear infinite;
+}
+
+/* LIVE 标记与统计块的轻微反馈。 */
+@keyframes overview-live {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 60%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+.overview-live-dot {
+  animation: overview-live 1.8s ease-out infinite;
+}
+
+.overview-stat {
+  transition:
+    transform 200ms ease,
+    background-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.overview-stat:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px -16px
+    color-mix(in oklab, var(--foreground) 55%, transparent);
+}
+
 /*
  * 侧栏宽度由面板决定。窄于图标轨时收起文字；容器查询跟着真实宽度走，
  * 折叠动画中途不会突然换一版布局。
@@ -315,10 +493,6 @@
   .sidebar-item .sidebar-nav-icon {
     width: 1.25rem;
     height: 1.25rem;
-  }
-  /* 状态圆点 8px：在 40px 的行里居中需要 16px 内边距。 */
-  .sidebar-status {
-    padding-inline: 16px;
   }
 }
 
@@ -380,6 +554,14 @@
   .surface-hover,
   .status-live,
   .flow-dash,
+  .overview-page-bg,
+  .overview-orbit-ring,
+  .overview-orbit-dot,
+  .overview-particle,
+  .overview-hub-orbit,
+  .overview-signal-pulse,
+  .overview-live-dot,
+  .overview-stat,
   [data-shell-animate] > [data-panel],
   [data-shell-animate] .sidebar-expanded-only,
   [data-shell-animate] .sidebar-collapses,
@@ -388,7 +570,11 @@
     animation: none;
     transition: none;
   }
-  .surface-interactive:active {
+  .overview-page-bg {
+    background-image: none;
+  }
+  .surface-interactive:active,
+  .overview-stat:hover {
     transform: none;
   }
 }

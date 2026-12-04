@@ -7,7 +7,6 @@ import { Separator } from "@/components/ui/separator"
 import { NAV_GROUPS, PINNED_NAV_ITEMS } from "@/app/nav"
 import { ActivePill } from "@/components/motion/reveal"
 import { Hint } from "@/components/common/hint"
-import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
 
 /**
@@ -15,7 +14,7 @@ import { cn } from "cn"
  * 宽度由外壳的可折叠面板决定；窄于图标轨时用容器查询收起文字，
  * 拖动过程中文字随真实宽度消失，而不是等状态切换后突然换一版。
  * 收成图标轨后（collapsed）名称改由悬浮提示补出，图标放大一档。
- * 展开 / 收起开关在顶栏（AppHeader）上；底部钉住设置入口与服务状态。
+ * 展开 / 收起开关在顶栏（AppHeader）上；底部钉住设置入口，服务状态在顶栏芯片。
  */
 export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   const { t } = useTranslation()
@@ -58,72 +57,8 @@ export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
             collapsed={collapsed}
           />
         ))}
-        <SidebarStatus collapsed={collapsed} />
       </div>
     </aside>
-  )
-}
-
-/**
- * 侧边栏底部的常驻 rclone 服务状态（原底部状态条并入这里）；
- * 图标轨里只保留状态圆点，运行中的圆点会轻轻呼吸，名称挪进悬浮提示。
- */
-function SidebarStatus({ collapsed }: { collapsed: boolean }) {
-  const { t } = useTranslation()
-  const status = useRcloneStore((state) => state.status)
-
-  const offline = status === null
-  const running = status?.running ?? false
-
-  const label = offline
-    ? t("shell.offline")
-    : running
-      ? status?.mode === "attached"
-        ? t("shell.connected")
-        : t("shell.running")
-      : t("shell.stopped")
-  const version = status?.version
-    ? t("shell.rcloneVersion", { version: status.version })
-    : ""
-  const mode = status?.mode ? t(`overview.mode.${status.mode}`) : ""
-  const dotClass = offline
-    ? "bg-destructive"
-    : running
-      ? "status-live bg-success [--status-live:var(--success)]"
-      : "bg-warning"
-
-  return (
-    <Hint
-      content={
-        collapsed
-          ? [label, version, mode].filter(Boolean).join(" · ")
-          : undefined
-      }
-      side="right"
-    >
-      <div
-        className="sidebar-status flex flex-col gap-0.5 px-2.5 py-1.5 text-xs text-muted-foreground"
-        role="status"
-        aria-live="polite"
-        aria-label={label}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <span
-            className={cn("size-2 shrink-0 rounded-full", dotClass)}
-            aria-hidden
-          />
-          <span className="sidebar-expanded-only truncate text-[13px]">
-            {label}
-          </span>
-        </div>
-        {status?.version ? (
-          <span className="sidebar-expanded-only sidebar-collapses truncate">
-            {version}
-            {mode ? ` · ${mode}` : ""}
-          </span>
-        ) : null}
-      </div>
-    </Hint>
   )
 }
 
