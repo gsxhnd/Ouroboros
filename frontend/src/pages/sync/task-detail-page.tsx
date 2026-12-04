@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "react-router"
 import { ArrowLeftIcon } from "lucide-react"
 
+import { EndpointPair } from "@/components/common/endpoint-pair"
 import { EmptyHint } from "@/components/common/notes"
 import { RunListSkeleton } from "@/components/common/skeletons"
 import {
@@ -11,10 +12,12 @@ import {
   SectionHeading,
 } from "@/components/common/page-header"
 import { StatusChip } from "@/components/common/status-chip"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { ActiveJobRow } from "@/components/common/job-rows"
 import { RunRow } from "@/components/sync/run-list"
-import { endpointLabel, operationLabel } from "@/lib/sync/labels"
+import { endpointLabel, operationLabel, scheduleLabel } from "@/lib/sync/labels"
 import {
   TERMINAL_JOB_STATUSES,
   subscribeSyncJobs,
@@ -108,11 +111,7 @@ export function TaskDetailPage() {
     <PageContainer>
       <PageHeader
         title={task?.name ?? t("sync.runsTitle")}
-        description={
-          task
-            ? `${endpointLabel(task.source)} → ${endpointLabel(task.target)}`
-            : t("sync.runsDescription")
-        }
+        description={t("sync.runsDescription")}
         actions={
           <Button variant="outline" onClick={() => navigate("/tasks")}>
             <ArrowLeftIcon data-icon="inline-start" />
@@ -126,22 +125,40 @@ export function TaskDetailPage() {
       ) : (
         <>
           {task ? (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span>{operationLabel(task, t)}</span>
-              <span>{t("sync.totalRuns", { count: total })}</span>
-              {latestRun ? (
-                <span className="flex min-w-0 items-center gap-1">
-                  {t("sync.lastResult")}
-                  <StatusChip status={latestRun.status} />
-                  <span>
-                    {runDuration(latestRun.started_at, latestRun.finished_at)}
-                    {latestRun.stats
-                      ? ` · ${formatBytes(latestRun.stats.bytes)}`
-                      : ""}
-                  </span>
-                </span>
-              ) : null}
-            </div>
+            <Card className="gap-0">
+              <CardContent className="flex flex-col gap-3 py-3.5">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="font-normal">
+                    {operationLabel(task, t)}
+                  </Badge>
+                  <Badge variant="secondary" className="font-normal">
+                    {scheduleLabel(task, t)}
+                  </Badge>
+                  {!task.enabled ? (
+                    <Badge variant="secondary" className="font-normal">
+                      {t("sync.disabled")}
+                    </Badge>
+                  ) : null}
+                  {latestRun ? <StatusChip status={latestRun.status} /> : null}
+                </div>
+                <EndpointPair
+                  source={endpointLabel(task.source)}
+                  target={endpointLabel(task.target)}
+                />
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span>{t("sync.totalRuns", { count: total })}</span>
+                  {latestRun ? (
+                    <span>
+                      {t("sync.lastResult")} ·{" "}
+                      {runDuration(latestRun.started_at, latestRun.finished_at)}
+                      {latestRun.stats
+                        ? ` · ${formatBytes(latestRun.stats.bytes)}`
+                        : ""}
+                    </span>
+                  ) : null}
+                </div>
+              </CardContent>
+            </Card>
           ) : null}
 
           {activeJob ? (
@@ -152,7 +169,14 @@ export function TaskDetailPage() {
           ) : null}
 
           <section className="flex flex-col gap-3">
-            <SectionHeading title={t("sync.runsTitle")} />
+            <SectionHeading
+              title={t("sync.runsTitle")}
+              actions={
+                <Badge variant="secondary" className="font-normal">
+                  {total}
+                </Badge>
+              }
+            />
             {loading && runs.length === 0 ? (
               <RunListSkeleton label={t("sync.loadingRuns")} />
             ) : runs.length === 0 ? (

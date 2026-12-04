@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
 import { EmptyHint, ErrorNote, WarningNote } from "@/components/common/notes"
 import { CardListSkeleton } from "@/components/common/skeletons"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   PageContainer,
@@ -33,6 +34,38 @@ import {
   subscribeSyncJobs,
   useSyncStore,
 } from "@/stores/sync-store"
+import { cn } from "cn"
+
+/** 任务页顶部的紧凑统计块：颜色只作区分，数字本身承担信息。 */
+function StatTile({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: number
+  tone: "primary" | "success" | "warning" | "destructive"
+}) {
+  const dot = {
+    primary: "bg-primary",
+    success: "bg-success",
+    warning: "bg-warning",
+    destructive: "bg-destructive",
+  }[tone]
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-border/70 bg-muted/25 px-3 py-2">
+      <span className={cn("size-2 shrink-0 rounded-full", dot)} aria-hidden />
+      <div className="min-w-0">
+        <p className="truncate text-[10px] leading-none text-muted-foreground">
+          {label}
+        </p>
+        <p className="mt-1 text-lg leading-none font-semibold tabular-nums">
+          {value}
+        </p>
+      </div>
+    </div>
+  )
+}
 
 export function SyncPage() {
   const { t } = useTranslation()
@@ -72,6 +105,17 @@ export function SyncPage() {
   const activeJobs = useMemo(
     () => jobs.filter((job) => !TERMINAL_JOB_STATUSES.has(job.status)),
     [jobs]
+  )
+
+  const stats = useMemo(
+    () => ({
+      tasks: tasks.length,
+      running: activeJobs.length,
+      enabled: tasks.filter((task) => task.enabled).length,
+      failed: tasks.filter((task) => task.last_result?.status === "failed")
+        .length,
+    }),
+    [tasks, activeJobs]
   )
 
   const requestRun = (task: SyncTask) => {
@@ -158,7 +202,31 @@ export function SyncPage() {
       ) : null}
 
       {loaded && tasks.length > 0 ? (
-        <SyncCharts tasks={tasks} jobs={jobs} />
+        <>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <StatTile
+              label={t("sync.statTasks")}
+              value={stats.tasks}
+              tone="primary"
+            />
+            <StatTile
+              label={t("sync.statRunning")}
+              value={stats.running}
+              tone="success"
+            />
+            <StatTile
+              label={t("sync.statEnabled")}
+              value={stats.enabled}
+              tone="warning"
+            />
+            <StatTile
+              label={t("sync.statFailed")}
+              value={stats.failed}
+              tone="destructive"
+            />
+          </div>
+          <SyncCharts tasks={tasks} jobs={jobs} />
+        </>
       ) : null}
 
       <AnimatePresence initial={false}>
@@ -181,7 +249,14 @@ export function SyncPage() {
               opacity: { duration: 0.2, ease: "easeOut" },
             }}
           >
-            <SectionHeading title={t("sync.activeJobs")} />
+            <SectionHeading
+              title={t("sync.activeJobs")}
+              actions={
+                <Badge variant="secondary" className="font-normal">
+                  {activeJobs.length}
+                </Badge>
+              }
+            />
             <Stagger>
               {activeJobs.map((job) => (
                 <ActiveJobRow
@@ -196,7 +271,14 @@ export function SyncPage() {
       </AnimatePresence>
 
       <section className="flex flex-col gap-3">
-        <SectionHeading title={t("sync.taskList")} />
+        <SectionHeading
+          title={t("sync.taskList")}
+          actions={
+            <Badge variant="secondary" className="font-normal">
+              {tasks.length}
+            </Badge>
+          }
+        />
         {!loaded ? (
           <CardListSkeleton label={t("sync.loading")} />
         ) : loadError ? (

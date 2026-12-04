@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next"
 import {
+  ArrowDownIcon,
+  ArrowRightIcon,
   ClockIcon,
   FlaskConicalIcon,
   HistoryIcon,
@@ -10,18 +12,18 @@ import {
   TrashIcon,
 } from "lucide-react"
 
-import { EndpointPair } from "@/components/common/endpoint-pair"
 import { StatusChip } from "@/components/common/status-chip"
 import { SwitchField } from "@/components/common/switch-field"
+import { JobProgress } from "@/components/common/job-rows"
 import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
-import { JobProgress } from "@/components/common/job-rows"
 import { endpointLabel, operationLabel, scheduleLabel } from "@/lib/sync/labels"
 import type { JobSnapshot, SyncRun, SyncTask, SyncFilters } from "@/lib/types"
 import { formatBytes, formatTime, runDuration } from "@/lib/format"
 import { TERMINAL_JOB_STATUSES } from "@/stores/sync-store"
+import { cn } from "cn"
 
 /** 过滤器组是否完全为空（不含任何规则）。 */
 function isFiltersEmpty(filters: SyncFilters): boolean {
@@ -33,8 +35,38 @@ function isFiltersEmpty(filters: SyncFilters): boolean {
   )
 }
 
+/** 单个端点块：标签用小字，值用等宽字体并保留 title 看全路径。 */
+function EndpointBlock({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: string
+  tone: "source" | "target"
+}) {
+  return (
+    <div className="min-w-0 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5">
+      <p
+        className={cn(
+          "text-[10px] leading-none",
+          tone === "source" ? "text-primary" : "text-success-foreground"
+        )}
+      >
+        {label}
+      </p>
+      <p
+        className="mt-1 truncate font-mono text-[11px] leading-none"
+        title={value}
+      >
+        {value}
+      </p>
+    </div>
+  )
+}
+
 /**
- * 单个同步任务卡片（任务页概览）：徽标、端点、计划、最近一次执行与操作。
+ * 单个同步任务卡片：名称与徽标、源 / 目标双块、计划与最近结果、运行操作。
  * 点击卡片进入该任务的执行记录页；开关与按钮区阻断冒泡保持原交互。
  */
 export function TaskCard({
@@ -81,35 +113,44 @@ export function TaskCard({
           className="flex items-start justify-between gap-3"
           onClick={(event) => event.stopPropagation()}
         >
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <span className="truncate text-sm font-medium">{task.name}</span>
-            <Badge variant="outline" className="font-normal">
-              {operationLabel(task, t)}
-            </Badge>
-            {task.bw_limit ? (
-              <Badge variant="secondary" className="font-normal">
-                {t("sync.bwLimit")} {task.bw_limit}
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-sm font-medium">{task.name}</span>
+              <Badge variant="outline" className="shrink-0 font-normal">
+                {operationLabel(task, t)}
               </Badge>
-            ) : null}
-            {task.max_transfer ? (
-              <Badge variant="secondary" className="font-normal">
-                {t("sync.maxTransfer")} {task.max_transfer}
-              </Badge>
-            ) : null}
-            {task.filters && !isFiltersEmpty(task.filters) ? (
-              <Badge variant="secondary" className="font-normal">
-                {t("sync.filtersBadge", {
-                  count:
-                    (task.filters.include?.length ?? 0) +
-                    (task.filters.exclude?.length ?? 0),
-                })}
-              </Badge>
-            ) : null}
-            {task.checksum ? (
-              <Badge variant="secondary" className="font-normal">
-                {t("sync.checksumBadge")}
-              </Badge>
-            ) : null}
+              {!task.enabled ? (
+                <Badge variant="secondary" className="shrink-0 font-normal">
+                  {t("sync.disabled")}
+                </Badge>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {task.bw_limit ? (
+                <Badge variant="secondary" className="font-normal">
+                  {t("sync.bwLimit")} {task.bw_limit}
+                </Badge>
+              ) : null}
+              {task.max_transfer ? (
+                <Badge variant="secondary" className="font-normal">
+                  {t("sync.maxTransfer")} {task.max_transfer}
+                </Badge>
+              ) : null}
+              {task.filters && !isFiltersEmpty(task.filters) ? (
+                <Badge variant="secondary" className="font-normal">
+                  {t("sync.filtersBadge", {
+                    count:
+                      (task.filters.include?.length ?? 0) +
+                      (task.filters.exclude?.length ?? 0),
+                  })}
+                </Badge>
+              ) : null}
+              {task.checksum ? (
+                <Badge variant="secondary" className="font-normal">
+                  {t("sync.checksumBadge")}
+                </Badge>
+              ) : null}
+            </div>
           </div>
           <SwitchField
             label={t("sync.enabled")}
@@ -119,13 +160,30 @@ export function TaskCard({
           />
         </div>
 
-        <EndpointPair
-          source={endpointLabel(task.source)}
-          target={endpointLabel(task.target)}
+        <div
+          className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center"
           title={task.impact}
-        />
+        >
+          <EndpointBlock
+            label={t("sync.source")}
+            value={endpointLabel(task.source)}
+            tone="source"
+          />
+          <span className="hidden size-7 place-items-center rounded-full bg-muted text-muted-foreground sm:grid">
+            <ArrowRightIcon className="size-3.5" aria-hidden />
+          </span>
+          <ArrowDownIcon
+            className="mx-auto size-3.5 text-muted-foreground sm:hidden"
+            aria-hidden
+          />
+          <EndpointBlock
+            label={t("sync.target")}
+            value={endpointLabel(task.target)}
+            tone="target"
+          />
+        </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <ClockIcon className="size-3.5" aria-hidden />
             {scheduleLabel(task, t)}
@@ -156,7 +214,7 @@ export function TaskCard({
         </Collapse>
       </CardContent>
       <CardFooter
-        className="flex-wrap gap-2"
+        className="flex-wrap gap-2 border-t border-border/60"
         onClick={(event) => event.stopPropagation()}
       >
         <Button size="xs" disabled={running || !task.enabled} onClick={onRun}>
