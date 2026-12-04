@@ -1,7 +1,13 @@
 import { Suspense } from "react"
 import { useTranslation } from "react-i18next"
 import { NavLink, Outlet } from "react-router"
-import { BellIcon, BinaryIcon, CableIcon, ServerIcon } from "lucide-react"
+import {
+  BellIcon,
+  BinaryIcon,
+  CableIcon,
+  ListOrderedIcon,
+  ServerIcon,
+} from "lucide-react"
 
 import { PageHeader } from "@/components/common/page-header"
 import { ActivePill } from "@/components/motion/reveal"
@@ -28,6 +34,11 @@ const SECTIONS = [
     path: "notifications",
     labelKey: "settings.sections.notifications",
     icon: BellIcon,
+  },
+  {
+    path: "navigation",
+    labelKey: "settings.sections.navigation",
+    icon: ListOrderedIcon,
   },
   {
     path: "binary",

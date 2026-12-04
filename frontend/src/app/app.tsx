@@ -64,6 +64,11 @@ const NotificationSection = lazy(() =>
     default: m.NotificationSection,
   }))
 )
+const NavigationSection = lazy(() =>
+  import("@/pages/settings/navigation-section").then((m) => ({
+    default: m.NavigationSection,
+  }))
+)
 const RuntimeSection = lazy(() =>
   import("@/pages/settings/sections").then((m) => ({
     default: m.RuntimeSection,
@@ -94,7 +99,7 @@ function DocumentTitle() {
 /**
  * 路由即视图：侧边栏分组与命令面板共用 app/nav.ts 中的路径。
  * 页面全部懒加载，chunk 加载期间的占位在 AppShell 的 Outlet 处。
- * `/` 重定向到概览；设置页内部分为四个子路由。
+ * `/` 重定向到概览；设置页内部分为五个子路由。
  */
 export function App() {
   return (
@@ -114,6 +119,7 @@ export function App() {
               <Route index element={<Navigate to="connection" replace />} />
               <Route path="connection" element={<ConnectionSection />} />
               <Route path="notifications" element={<NotificationSection />} />
+              <Route path="navigation" element={<NavigationSection />} />
               <Route path="binary" element={<BinarySection />} />
               <Route path="runtime" element={<RuntimeSection />} />
             </Route>

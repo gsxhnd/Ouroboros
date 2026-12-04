@@ -413,6 +413,7 @@
     "sections": {
       "connection": "连接",
       "notifications": "通知",
+      "navigation": "导航",
       "binary": "rclone 二进制",
       "runtime": "运行环境"
     },
@@ -465,7 +466,15 @@
     "notificationOnSuccess": "成功时也通知",
     "notificationPayloadHint": "负载包含状态、任务名、端点、触发来源与传输统计。",
     "notificationTest": "发送测试",
-    "notificationTestSent": "测试通知已发送"
+    "notificationTestSent": "测试通知已发送",
+    "navOrderTitle": "侧边栏顺序",
+    "navOrderDescription": "调整侧边栏页面的先后顺序，改动即时生效并保存在当前浏览器。",
+    "navOrderHint": "拖动行或使用箭头移动；分组标题会跟随该组第一项的位置。",
+    "moveUp": "上移 {{name}}",
+    "moveDown": "下移 {{name}}",
+    "resetNavOrder": "恢复默认",
+    "navOrderReset": "侧边栏顺序已恢复默认",
+    "pinnedBottom": "固定在底部"
   },
   "api": {
     "title": "Ourboros API 演示",

@@ -417,6 +417,7 @@
     "sections": {
       "connection": "Connection",
       "notifications": "Notifications",
+      "navigation": "Navigation",
       "binary": "rclone binary",
       "runtime": "Runtime"
     },
@@ -469,7 +470,15 @@
     "notificationOnSuccess": "Also notify on success",
     "notificationPayloadHint": "The payload includes status, task name, endpoints, trigger and transfer stats.",
     "notificationTest": "Send test",
-    "notificationTestSent": "Test notification sent"
+    "notificationTestSent": "Test notification sent",
+    "navOrderTitle": "Sidebar order",
+    "navOrderDescription": "Reorder the pages in the sidebar. Changes apply immediately and are saved in this browser.",
+    "navOrderHint": "Drag a row or use the arrows to move it. Group headings follow the first item of each group.",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "resetNavOrder": "Reset order",
+    "navOrderReset": "Sidebar order reset",
+    "pinnedBottom": "stays pinned at the bottom"
   },
   "api": {
     "title": "Ourboros API playground",
