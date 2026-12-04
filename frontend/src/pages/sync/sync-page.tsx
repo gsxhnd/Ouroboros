@@ -19,7 +19,7 @@ import {
   ResyncConfirmDialog,
   RunConfirmDialog,
 } from "@/components/sync/confirm-dialogs"
-import { ActiveJobRow } from "@/components/sync/job-rows"
+import { ActiveJobRow } from "@/components/common/job-rows"
 import { SyncCharts } from "@/components/sync/sync-charts"
 import { TaskCard } from "@/components/sync/task-card"
 import { MOTION_EASE, Stagger } from "@/components/motion/reveal"

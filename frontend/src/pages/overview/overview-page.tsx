@@ -16,12 +16,17 @@ import {
 } from "@/components/ui/card"
 
 import { ActivityCard } from "@/components/overview/activity-card"
+import { LiveTransferCard } from "@/components/overview/live-transfer-card"
+import { StatusFlowCard } from "@/components/overview/status-flow-card"
+import { PulseSkeleton } from "@/components/common/skeletons"
 import { translateOr } from "@/i18n/lookup"
+import { useOverviewPulse } from "@/hooks/use-overview-pulse"
 import { useRcloneStore } from "@/stores/rclone-store"
+import { useSyncStore } from "@/stores/sync-store"
 import type { RcloneStatus } from "@/lib/types"
 
 /**
- * 概览页聚焦 rclone 连接状态：启停、版本与系统信息。
+ * 概览页：rclone 连接控制、同步链路画布、实时吞吐与工作区脉搏。
  * rclone 二进制的扫描、下载与切换在 设置 → rclone 二进制。
  */
 export function OverviewPage() {
@@ -30,6 +35,8 @@ export function OverviewPage() {
   const rcloneBusy = useRcloneStore((state) => state.busy)
   const startRclone = useRcloneStore((state) => state.start)
   const stopRclone = useRcloneStore((state) => state.stop)
+  const pulse = useOverviewPulse()
+  const stopJob = useSyncStore((state) => state.stopJob)
 
   return (
     <PageContainer>
@@ -106,7 +113,20 @@ export function OverviewPage() {
         </CardContent>
       </Card>
 
-      <ActivityCard />
+      <StatusFlowCard
+        status={status}
+        pulse={pulse}
+        onStopJob={(jobId) => void stopJob(jobId)}
+      />
+
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
+        <LiveTransferCard jobs={pulse?.jobs ?? []} />
+        {pulse ? (
+          <ActivityCard pulse={pulse} />
+        ) : (
+          <PulseSkeleton label={t("overview.pulseLoading")} />
+        )}
+      </div>
     </PageContainer>
   )
 }

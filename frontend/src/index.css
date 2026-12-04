@@ -248,6 +248,17 @@
   animation: status-live 1.8s ease-out infinite;
 }
 
+/* 链路画布的流动虚线：沿连线方向匀速滚动。 */
+@keyframes flow-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.flow-dash {
+  animation: flow-dash 1s linear infinite;
+}
+
 /*
  * 侧栏宽度由面板决定。窄于图标轨时收起文字；容器查询跟着真实宽度走，
  * 折叠动画中途不会突然换一版布局。
@@ -368,6 +379,7 @@
   .surface-interactive,
   .surface-hover,
   .status-live,
+  .flow-dash,
   [data-shell-animate] > [data-panel],
   [data-shell-animate] .sidebar-expanded-only,
   [data-shell-animate] .sidebar-collapses,

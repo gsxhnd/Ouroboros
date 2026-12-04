@@ -11,7 +11,7 @@ import { Progress } from "@/components/ui/progress"
 import type { JobSnapshot } from "@/lib/types"
 import { formatBytes } from "@/lib/format"
 
-/** 顶部「运行中任务」一行的紧凑展示。 */
+/** 运行中任务一行的紧凑展示：任务页顶部与概览共用。 */
 export function ActiveJobRow({
   job,
   onStop,

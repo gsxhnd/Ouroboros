@@ -12,7 +12,7 @@ import {
 } from "@/components/common/page-header"
 import { StatusChip } from "@/components/common/status-chip"
 import { Button } from "@/components/ui/button"
-import { ActiveJobRow } from "@/components/sync/job-rows"
+import { ActiveJobRow } from "@/components/common/job-rows"
 import { RunRow } from "@/components/sync/run-list"
 import { endpointLabel, operationLabel } from "@/lib/sync/labels"
 import {

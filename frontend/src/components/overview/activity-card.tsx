@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart"
 import { Appear, CountUp } from "@/components/motion/reveal"
-import { PulseSkeleton } from "@/components/common/skeletons"
 import {
   Card,
   CardContent,
@@ -12,63 +11,18 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { TERMINAL_JOB_STATUSES } from "@/stores/sync-store"
-import { callQuiet } from "@/lib/http/client"
-import type { JobSnapshot, MountSnapshot, SyncTask } from "@/lib/types"
-
-type Pulse = {
-  tasks: SyncTask[]
-  jobs: JobSnapshot[]
-  mounts: MountSnapshot[]
-}
+import type { OverviewPulse } from "@/hooks/use-overview-pulse"
+import type { SyncTask } from "@/lib/types"
 
 /**
  * 概览上的工作区脉搏：任务数、正在跑的传输、已挂上的挂载，
  * 以及各任务最近一次结果的分布。数字来自现有接口，不编造历史。
+ * 快照由概览页统一拉取（use-overview-pulse），这里只做汇总与画图。
  */
-export function ActivityCard() {
+export function ActivityCard({ pulse }: { pulse: OverviewPulse }) {
   const { t } = useTranslation()
-  const [pulse, setPulse] = useState<Pulse | null>(null)
 
-  useEffect(() => {
-    let cancelled = false
-    const load = async () => {
-      const [tasks, jobs, mounts] = await Promise.all([
-        callQuiet<{ tasks: SyncTask[] }>("/api/sync/tasks").catch(() => ({
-          tasks: [] as SyncTask[],
-        })),
-        callQuiet<{ jobs: JobSnapshot[] }>("/api/sync/jobs").catch(() => ({
-          jobs: [] as JobSnapshot[],
-        })),
-        callQuiet<{ mounts: MountSnapshot[] }>("/api/mounts").catch(() => ({
-          mounts: [] as MountSnapshot[],
-        })),
-      ])
-      if (cancelled) {
-        return
-      }
-      setPulse({
-        tasks: tasks.tasks ?? [],
-        jobs: jobs.jobs ?? [],
-        mounts: mounts.mounts ?? [],
-      })
-    }
-    void load()
-    const timer = window.setInterval(() => void load(), 5000)
-    return () => {
-      cancelled = true
-      window.clearInterval(timer)
-    }
-  }, [])
-
-  const slices = useMemo(
-    () => (pulse ? outcomeSlices(pulse.tasks, t) : []),
-    [pulse, t]
-  )
-
-  if (!pulse) {
-    // 首次拉取期间渲染同构骨架，数据到达后原位替换，页面不再先空一截。
-    return <PulseSkeleton label={t("overview.pulseLoading")} />
-  }
+  const slices = useMemo(() => outcomeSlices(pulse.tasks, t), [pulse.tasks, t])
 
   const running = pulse.jobs.filter(
     (job) => !TERMINAL_JOB_STATUSES.has(job.status)
@@ -78,8 +32,8 @@ export function ActivityCard() {
   ).length
 
   return (
-    <Appear>
-      <Card>
+    <Appear className="min-w-0">
+      <Card className="h-full">
         <CardHeader>
           <CardTitle>{t("overview.pulseTitle")}</CardTitle>
           <CardDescription>{t("overview.pulseDescription")}</CardDescription>
