@@ -21,18 +21,19 @@ import {
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { changeLanguage, type Locale } from "@/i18n"
-import { NAV_ITEMS } from "@/app/nav"
+import { useNavItems } from "@/hooks/use-nav-order"
 import { isMacOs } from "@/lib/platform"
 import { useTheme } from "@/app/providers/theme-provider"
 import { useRcloneStore } from "@/stores/rclone-store"
 
 /**
- * 快捷命令面板（⌘K / Ctrl+K）：导航项直接来自 lib/nav 注册表，
- * 与侧边栏保持同一份路径与文案；主题 / 语言 / rclone 启停就地读取全局状态。
+ * 快捷命令面板（⌘K / Ctrl+K）：导航项与侧边栏共用同一份偏好顺序；
+ * 主题 / 语言 / rclone 启停就地读取全局状态。
  */
 export function CommandPalette() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const navItems = useNavItems()
   const { theme, setTheme } = useTheme()
   const running = useRcloneStore((state) => state.status?.running ?? false)
   const start = useRcloneStore((state) => state.start)
@@ -96,7 +97,7 @@ export function CommandPalette() {
           <CommandList>
             <CommandEmpty>{t("command.empty")}</CommandEmpty>
             <CommandGroup heading={t("command.navigation")}>
-              {NAV_ITEMS.map((item) => (
+              {navItems.map((item) => (
                 <CommandItem
                   key={item.path}
                   onSelect={() => run(() => navigate(item.path))}

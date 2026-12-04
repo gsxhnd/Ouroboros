@@ -11,7 +11,7 @@ import {
 import { AppShell } from "@/layouts/app-shell"
 import { TokenGate } from "@/layouts/token-gate"
 import { ErrorBoundary } from "@/app/error-boundary"
-import { NAV_ITEMS } from "@/app/nav"
+import { useNavItems } from "@/hooks/use-nav-order"
 
 // 路由级代码分割：每个页面一个 chunk，首屏只带当前页代码。d3 等重组件
 // 跟随使用它们的页面（总览、任务）进对应 chunk，不再挤进首屏包。
@@ -77,15 +77,16 @@ const RuntimeSection = lazy(() =>
 function DocumentTitle() {
   const { t } = useTranslation()
   const { pathname } = useLocation()
+  const navItems = useNavItems()
 
   useEffect(() => {
-    const match = [...NAV_ITEMS]
+    const match = [...navItems]
       .sort((a, b) => b.path.length - a.path.length)
       .find(
         (item) => pathname === item.path || pathname.startsWith(item.path + "/")
       )
     document.title = match ? `${t(match.labelKey)} · Ourboros` : "Ourboros"
-  }, [pathname, t])
+  }, [pathname, t, navItems])
 
   return null
 }
@@ -93,7 +94,7 @@ function DocumentTitle() {
 /**
  * 路由即视图：侧边栏分组与命令面板共用 app/nav.ts 中的路径。
  * 页面全部懒加载，chunk 加载期间的占位在 AppShell 的 Outlet 处。
- * `/` 重定向到任务首页；设置页内部分为四个子路由。
+ * `/` 重定向到概览；设置页内部分为四个子路由。
  */
 export function App() {
   return (
