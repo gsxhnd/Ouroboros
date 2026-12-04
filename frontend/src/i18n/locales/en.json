@@ -24,7 +24,8 @@
     "favoritesEmpty": "No favorite paths yet",
     "homeDirectory": "Home directory",
     "pathFavorites": "Favorite paths",
-    "confirmName": "Type the name to confirm"
+    "confirmName": "Type the name to confirm",
+    "retry": "Retry"
   },
   "nav": {
     "mainNav": "Main navigation",
@@ -122,6 +123,7 @@
     "afterConnect": "Shown after connecting",
     "pulseTitle": "Workspace",
     "pulseDescription": "Tasks, running transfers, and mounts.",
+    "pulseLoading": "Reading workspace status…",
     "statTasks": "Tasks",
     "statRunning": "Running",
     "statMounted": "Mounted",
@@ -144,6 +146,8 @@
     "newDir": "New folder",
     "root": "Root",
     "empty": "This directory is empty, or rclone is not running.",
+    "loadFailed": "Failed to read this directory.",
+    "rcloneOffline": "rclone is not running. Start it to browse remotes and read directories.",
     "loading": "Loading…",
     "noMatches": "No matching names",
     "columnSize": "Size",

@@ -128,3 +128,22 @@ func TestServesUIWithoutToken(t *testing.T) {
 		t.Fatal(res.Code)
 	}
 }
+
+func TestServesUIOnApiPlaygroundRoute(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html></html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestHandler(authState(t, "secret"), dir)
+	// 精确的 /api 是前端「接口演示」页的路由：直接打开要拿到页面，不需要 token。
+	req := httptest.NewRequest(http.MethodGet, "/api", nil)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK || res.Body.String() != "<html></html>" {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	// 带子路径的仍然是接口：没有 token 时照旧被拦截。
+	if status, _ := send(handler, http.MethodGet, "/api/unknown", ""); status != http.StatusUnauthorized {
+		t.Fatal(status)
+	}
+}

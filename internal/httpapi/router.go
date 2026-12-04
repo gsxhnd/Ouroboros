@@ -73,7 +73,10 @@ func Handler(svcs *service.Services, webDir string) http.Handler {
 			mux.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api") {
+		// 精确的 /api 是前端「接口演示」页的路由，属于页面而不是接口：
+		// 直接打开或刷新它要拿到 index.html。带上子路径（/api/…）才是
+		// 接口，走鉴权。
+		if r.URL.Path != "/api" && strings.HasPrefix(r.URL.Path, "/api") {
 			apiRoutes.ServeHTTP(w, r)
 			return
 		}

@@ -12,7 +12,8 @@ import { toast } from "sonner"
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
 import { CreateLocalDialog } from "@/components/storages/create-local-dialog"
 import { RemoteFormDialog } from "@/components/storages/remote-form/remote-form-dialog"
-import { EmptyHint, LoadingBlock, WarningNote } from "@/components/common/notes"
+import { EmptyHint, ErrorNote, WarningNote } from "@/components/common/notes"
+import { StackedListSkeleton } from "@/components/common/skeletons"
 import { StackedList } from "@/components/common/stacked-list"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,6 +38,7 @@ export function StoragesPage() {
   const edges = useStorageStore((state) => state.edges)
   const remotes = useStorageStore((state) => state.remotes)
   const loaded = useStorageStore((state) => state.loaded)
+  const loadError = useStorageStore((state) => state.error)
   const load = useStorageStore((state) => state.load)
   const createLocal = useStorageStore((state) => state.createLocal)
   const deleteLocal = useStorageStore((state) => state.deleteLocal)
@@ -112,9 +114,21 @@ export function StoragesPage() {
           }
         />
         {!loaded ? (
-          <LoadingBlock>{t("storage.loading")}</LoadingBlock>
+          <StackedListSkeleton label={t("storage.loading")} rows={3} />
+        ) : loadError ? (
+          <ErrorNote onRetry={() => void load()}>{loadError}</ErrorNote>
         ) : localNodes.length === 0 ? (
-          <EmptyHint>{t("storage.localEmpty")}</EmptyHint>
+          <EmptyHint
+            icon={<HardDriveIcon />}
+            action={
+              <Button variant="outline" onClick={() => setLocalOpen(true)}>
+                <PlusIcon data-icon="inline-start" />
+                {t("storage.newLocal")}
+              </Button>
+            }
+          >
+            {t("storage.localEmpty")}
+          </EmptyHint>
         ) : (
           <StackedList>
             {localNodes.map((node) => {
@@ -181,10 +195,30 @@ export function StoragesPage() {
             </Button>
           }
         />
-        {!rcloneRunning ? (
+        {!loaded ? (
+          <StackedListSkeleton label={t("storage.loading")} rows={3} />
+        ) : loadError ? (
+          <ErrorNote onRetry={() => void load()}>{loadError}</ErrorNote>
+        ) : !rcloneRunning ? (
           <WarningNote>{t("storage.rcloneOfflineRemotes")}</WarningNote>
         ) : remotes.length === 0 ? (
-          <EmptyHint>{t("storage.remoteEmpty")}</EmptyHint>
+          <EmptyHint
+            icon={<CloudIcon />}
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEditingRemote(null)
+                  setRemoteDialogOpen(true)
+                }}
+              >
+                <PlusIcon data-icon="inline-start" />
+                {t("storage.newRemote")}
+              </Button>
+            }
+          >
+            {t("storage.remoteEmpty")}
+          </EmptyHint>
         ) : (
           <StackedList>
             {remotes.map((remote) => (

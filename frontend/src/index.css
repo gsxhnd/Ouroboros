@@ -296,14 +296,18 @@
     margin-block: 6px;
     opacity: 1;
   }
-  /* 图标位置只随 1px 内边距微调（10→9px），收起后正好居中。
-     不用 justify-content 居中：那会在翻转帧把图标先推到宽行
-     中心（实测 +9px）再随窄轨漂回，来回晃一下。 */
-  .sidebar-item {
-    padding-inline: 9px !important;
+  /* 图标轨 56px：导航内边距 8px 后每项宽 40px。导航项沿用展开态的
+     10px 内边距，20px 图标正好撑满内容盒，自然居中。不用
+     justify-content 居中：那会在翻转帧把图标先推到宽行中心（实测 +9px）
+     再随窄轨漂回，来回晃一下。文字已缩到 0 宽，后面的间距只是不可见的
+     溢出，不参与定位。 */
+  .sidebar-item .sidebar-nav-icon {
+    width: 1.25rem;
+    height: 1.25rem;
   }
+  /* 状态圆点 8px：在 40px 的行里居中需要 16px 内边距。 */
   .sidebar-status {
-    padding-inline: 9px;
+    padding-inline: 16px;
   }
 }
 
@@ -341,10 +345,22 @@
     opacity 200ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* 折叠动画期间图标从 18px 长到 20px（容器查询翻转处），跟着文字淡出一起过渡。 */
+[data-shell-animate] .sidebar-nav-icon {
+  transition:
+    width 160ms cubic-bezier(0.4, 0, 0.2, 1),
+    height 160ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
 /* 动画中途用户抓住分隔条：立即摘掉所有过渡，拖拽不被拖着走。 */
 [data-shell-animate]:has(> [data-separator="active"]) > [data-panel],
 [data-shell-animate]:has(> [data-separator="active"])
-  :is(.sidebar-expanded-only, .sidebar-collapses, .sidebar-collapsed-only) {
+  :is(
+    .sidebar-expanded-only,
+    .sidebar-collapses,
+    .sidebar-collapsed-only,
+    .sidebar-nav-icon
+  ) {
   transition: none;
 }
 
@@ -355,7 +371,8 @@
   [data-shell-animate] > [data-panel],
   [data-shell-animate] .sidebar-expanded-only,
   [data-shell-animate] .sidebar-collapses,
-  [data-shell-animate] .sidebar-collapsed-only {
+  [data-shell-animate] .sidebar-collapsed-only,
+  [data-shell-animate] .sidebar-nav-icon {
     animation: none;
     transition: none;
   }

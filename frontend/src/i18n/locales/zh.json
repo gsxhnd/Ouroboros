@@ -24,7 +24,8 @@
     "favoritesEmpty": "暂无收藏路径",
     "homeDirectory": "家目录",
     "pathFavorites": "收藏的路径",
-    "confirmName": "输入名称以确认"
+    "confirmName": "输入名称以确认",
+    "retry": "重试"
   },
   "nav": {
     "mainNav": "主导航",
@@ -122,6 +123,7 @@
     "afterConnect": "连接后显示",
     "pulseTitle": "工作区",
     "pulseDescription": "任务、正在传输和挂载。",
+    "pulseLoading": "正在读取工作区状态…",
     "statTasks": "任务",
     "statRunning": "运行中",
     "statMounted": "已挂载",
@@ -144,6 +146,8 @@
     "newDir": "新建目录",
     "root": "根目录",
     "empty": "此目录为空，或 rclone 还没有运行。",
+    "loadFailed": "读取目录失败。",
+    "rcloneOffline": "rclone 未运行，启动后才能浏览 remote 或读取目录。",
     "loading": "正在读取…",
     "noMatches": "没有匹配的名称",
     "columnSize": "大小",

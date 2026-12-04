@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { PlusIcon } from "lucide-react"
+import { HardDriveIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
-import { EmptyHint, LoadingBlock, WarningNote } from "@/components/common/notes"
+import { EmptyHint, ErrorNote, WarningNote } from "@/components/common/notes"
+import { CardListSkeleton } from "@/components/common/skeletons"
 import { PageContainer, PageHeader } from "@/components/common/page-header"
 import { Button } from "@/components/ui/button"
 import {
@@ -122,12 +123,24 @@ export function MountsPage() {
       {!rcloneRunning ? (
         <WarningNote>{t("mounts.rcloneOffline")}</WarningNote>
       ) : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? (
+        <ErrorNote onRetry={() => void load()}>{error}</ErrorNote>
+      ) : null}
 
       {!loaded ? (
-        <LoadingBlock>{t("mounts.loading")}</LoadingBlock>
+        <CardListSkeleton label={t("mounts.loading")} />
       ) : mounts.length === 0 ? (
-        <EmptyHint>{t("mounts.empty")}</EmptyHint>
+        <EmptyHint
+          icon={<HardDriveIcon />}
+          action={
+            <Button variant="outline" onClick={() => setDialogOpen(true)}>
+              <PlusIcon data-icon="inline-start" />
+              {t("mounts.new")}
+            </Button>
+          }
+        >
+          {t("mounts.empty")}
+        </EmptyHint>
       ) : (
         <Stagger>
           {mounts.map((mount) => (

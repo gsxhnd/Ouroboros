@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "react-router"
 import { ArrowLeftIcon } from "lucide-react"
 
-import { EmptyHint, LoadingBlock } from "@/components/common/notes"
+import { EmptyHint } from "@/components/common/notes"
+import { RunListSkeleton } from "@/components/common/skeletons"
 import {
   PageContainer,
   PageHeader,
@@ -153,7 +154,7 @@ export function TaskDetailPage() {
           <section className="flex flex-col gap-3">
             <SectionHeading title={t("sync.runsTitle")} />
             {loading && runs.length === 0 ? (
-              <LoadingBlock>{t("sync.loadingRuns")}</LoadingBlock>
+              <RunListSkeleton label={t("sync.loadingRuns")} />
             ) : runs.length === 0 ? (
               <EmptyHint>{t("sync.noRuns")}</EmptyHint>
             ) : (

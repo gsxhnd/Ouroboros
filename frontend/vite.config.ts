@@ -5,8 +5,10 @@ import { defineConfig } from "vite"
 
 // The Go API listens here (`go run ./cmd/ourboros server`); dev and preview
 // both forward API traffic to it so the UI never talks to rclone directly.
+// 只代理带子路径的 /api/…：精确的 /api 是前端「接口演示」页的路由，
+// 要留给 Vite 的 SPA 回退，否则开发时直接打开该页会 404。
 const apiProxy = {
-  "/api": { target: "http://127.0.0.1:8080", changeOrigin: true },
+  "/api/": { target: "http://127.0.0.1:8080", changeOrigin: true },
   "/health": { target: "http://127.0.0.1:8080", changeOrigin: true },
 }
 

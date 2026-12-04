@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { DonutChart, type DonutSlice } from "@/components/charts/donut-chart"
 import { Appear, CountUp } from "@/components/motion/reveal"
+import { PulseSkeleton } from "@/components/common/skeletons"
 import {
   Card,
   CardContent,
@@ -65,7 +66,8 @@ export function ActivityCard() {
   )
 
   if (!pulse) {
-    return null
+    // 首次拉取期间渲染同构骨架，数据到达后原位替换，页面不再先空一截。
+    return <PulseSkeleton label={t("overview.pulseLoading")} />
   }
 
   const running = pulse.jobs.filter(

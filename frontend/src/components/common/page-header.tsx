@@ -58,7 +58,9 @@ export function SectionHeading({
 }
 
 /**
- * 标准滚动页容器：限宽居中、自带滚动与留白。
+ * 标准滚动页容器：滚动发生在撑满主区宽度的外层，滚动条贴着窗口右缘；
+ * 内容列靠左限宽。以前滚动挂在居中的内容列自己身上，宽屏下滚动条
+ * 会悬在窗口中间、离右缘几百像素。
  * 全高布局（设置、API 演示）不使用它，各自管理滚动。
  */
 export function PageContainer({
@@ -69,13 +71,10 @@ export function PageContainer({
   className?: string
 }) {
   return (
-    <div
-      className={cn(
-        "mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-6 overflow-y-auto p-4 md:p-6 [&>*]:shrink-0",
-        className
-      )}
-    >
-      {children}
+    <div className={cn("min-h-0 w-full flex-1 overflow-y-auto", className)}>
+      <div className="flex w-full max-w-7xl flex-col gap-6 p-4 md:p-6 [&>*]:shrink-0">
+        {children}
+      </div>
     </div>
   )
 }

@@ -1,4 +1,11 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  Children,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import { useLocation } from "react-router"
 import {
   AnimatePresence,
@@ -12,14 +19,6 @@ import { cn } from "cn"
 /** 全站共用的缓动：先快后稳，用在页面、抽屉和数字上。 */
 export const MOTION_EASE = [0.22, 1, 0.36, 1] as const
 
-const item = {
-  hidden: { opacity: 0, y: 8 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.28, ease: MOTION_EASE },
-  },
-}
 /**
  * 设置子路由共用同一个外壳，切换分区时不重播整页动画，
  * 分区指示条才能在导航项之间滑动。
@@ -69,9 +68,13 @@ export function PageTransition({ children }: { children: ReactNode }) {
 }
 
 /**
- * 列表首次出现时逐项升起；之后由 AnimatePresence 接管增删——
- * 新增的项立即升起，删除的项折叠淡出，下面的内容跟着滑上来，
- * 不再整列重播，也不会瞬间跳动。
+ * 列表首次出现时逐项升起；之后由 AnimatePresence 接管增删：新增的项立即
+ * 升起，删除的项折叠淡出，下面的内容跟着滑上来，不再整列重播，也不会
+ * 瞬间跳动。逐项延迟只在首帧按子项数量分配，之后追加的项不再排队等待。
+ *
+ * 子项的进场动画直接写在 initial/animate 上，不依赖父级 variants 传播：
+ * 中间隔着 AnimatePresence 时传播不会穿透，子项会永远停在初始帧——
+ * 整片列表因此不可见。
  */
 export function Stagger({
   children,
@@ -82,23 +85,25 @@ export function Stagger({
 }) {
   const reduced = useReducedMotion()
   const classes = cn("flex flex-col gap-3", className)
+  // 首帧的子项数量：决定逐项延迟；之后新增的项（下标 >= 首帧数量）立即出现。
+  const [firstCount] = useState(() => Children.count(children))
   if (reduced) {
     return <div className={classes}>{children}</div>
   }
   return (
-    <motion.div
-      className={classes}
-      initial="hidden"
-      animate="show"
-      variants={{ show: { transition: { staggerChildren: 0.045 } } }}
-    >
+    <div className={classes}>
       <AnimatePresence>
-        {Children.map(children, (child) =>
+        {Children.map(children, (child, index) =>
           child ? (
             <motion.div
-              variants={item}
-              // 显式 initial 让后加入的项也从隐藏升起（首帧由父级编排逐项延迟）。
+              key={isValidElement(child) ? (child.key ?? index) : index}
               initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.28,
+                ease: MOTION_EASE,
+                delay: index < firstCount ? index * 0.045 : 0,
+              }}
               exit={{
                 opacity: 0,
                 height: 0,
@@ -118,7 +123,7 @@ export function Stagger({
           ) : null
         )}
       </AnimatePresence>
-    </motion.div>
+    </div>
   )
 }
 

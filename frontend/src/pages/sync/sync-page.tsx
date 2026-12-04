@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
 import { AnimatePresence, motion, useReducedMotion } from "motion/react"
-import { PlusIcon } from "lucide-react"
+import { PlusIcon, FolderSyncIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
-import { EmptyHint, LoadingBlock, WarningNote } from "@/components/common/notes"
+import { EmptyHint, ErrorNote, WarningNote } from "@/components/common/notes"
+import { CardListSkeleton } from "@/components/common/skeletons"
 import { Button } from "@/components/ui/button"
 import {
   PageContainer,
@@ -39,6 +40,7 @@ export function SyncPage() {
   const reducedMotion = useReducedMotion()
   const tasks = useSyncStore((state) => state.tasks)
   const loaded = useSyncStore((state) => state.loaded)
+  const loadError = useSyncStore((state) => state.error)
   const jobs = useSyncStore((state) => state.jobs)
   const load = useSyncStore((state) => state.load)
   const deleteTask = useSyncStore((state) => state.deleteTask)
@@ -196,9 +198,27 @@ export function SyncPage() {
       <section className="flex flex-col gap-3">
         <SectionHeading title={t("sync.taskList")} />
         {!loaded ? (
-          <LoadingBlock>{t("sync.loading")}</LoadingBlock>
+          <CardListSkeleton label={t("sync.loading")} />
+        ) : loadError ? (
+          <ErrorNote onRetry={() => void load()}>{loadError}</ErrorNote>
         ) : tasks.length === 0 ? (
-          <EmptyHint>{t("sync.empty")}</EmptyHint>
+          <EmptyHint
+            icon={<FolderSyncIcon />}
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEditing(null)
+                  setDialogOpen(true)
+                }}
+              >
+                <PlusIcon data-icon="inline-start" />
+                {t("sync.newTask")}
+              </Button>
+            }
+          >
+            {t("sync.empty")}
+          </EmptyHint>
         ) : (
           <Stagger>
             {tasks.map((task) => (

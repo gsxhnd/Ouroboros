@@ -90,7 +90,7 @@ export function SettingsPage() {
       </nav>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4 pb-1">
+        <div className="flex max-w-3xl flex-col gap-4 pb-1">
           <Suspense fallback={<SectionLoading />}>
             <Outlet />
           </Suspense>

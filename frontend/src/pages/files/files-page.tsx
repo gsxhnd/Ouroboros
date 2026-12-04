@@ -20,6 +20,8 @@ import {
   type TransferState,
 } from "@/components/files/dialogs"
 import { FileTable, type SortKey } from "@/components/files/file-table"
+import { FileTableSkeleton } from "@/components/common/skeletons"
+import { WarningNote } from "@/components/common/notes"
 import { MOTION_EASE } from "@/components/motion/reveal"
 import { PageContainer, PageHeader } from "@/components/common/page-header"
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
@@ -34,7 +36,6 @@ import {
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
-import { Spinner } from "@/components/ui/spinner"
 import { withAccessToken } from "@/lib/http/transport"
 import { getAuthToken } from "@/lib/auth"
 import { call, errorMessage } from "@/lib/http/client"
@@ -47,6 +48,7 @@ import {
   remoteParent,
 } from "@/lib/files/file-paths"
 import type { FilesResponse, ListItem, RemoteInfo } from "@/lib/types"
+import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
 
 export function FilesPage() {
@@ -59,6 +61,8 @@ export function FilesPage() {
   const [localPath, setLocalPath] = useState("")
   const [items, setItems] = useState<ListItem[]>([])
   const [loading, setLoading] = useState(false)
+  // 列表拉取失败标记：区别于空目录，内联展示错误和重试，避免误读成「空」。
+  const [listFailed, setListFailed] = useState(false)
   const [mkdirOpen, setMkdirOpen] = useState(false)
   const [transfer, setTransfer] = useState<TransferState | null>(null)
   const [rename, setRename] = useState<RenameState | null>(null)
@@ -74,6 +78,9 @@ export function FilesPage() {
   const homeDir = useStorageStore((s) => s.homeDir)
   const storageLoaded = useStorageStore((s) => s.loaded)
   const loadStorage = useStorageStore((s) => s.load)
+  const rcloneRunning = useRcloneStore(
+    (state) => state.status?.running ?? false
+  )
 
   const currentFs = () => (fsKind === "remote" ? remoteName : localPath.trim())
   const currentRemote = () => (fsKind === "remote" ? remotePath : "")
@@ -95,6 +102,7 @@ export function FilesPage() {
     const remote = fsKind === "remote" ? remotePath : ""
     if (!fs) {
       setItems([])
+      setListFailed(false)
       return
     }
     setLoading(true)
@@ -102,8 +110,11 @@ export function FilesPage() {
       const query = new URLSearchParams({ fs, remote })
       const data = await call<FilesResponse>(`/api/files?${query}`)
       setItems(data.items)
+      setListFailed(false)
     } catch {
+      // call() 已经弹过错误 toast；这里清空并标记失败，不再伪装成空目录。
       setItems([])
+      setListFailed(true)
     } finally {
       setLoading(false)
     }
@@ -401,6 +412,10 @@ export function FilesPage() {
     <PageContainer>
       <PageHeader title={t("nav.files")} description={t("nav.filesHint")} />
 
+      {!rcloneRunning ? (
+        <WarningNote>{t("files.rcloneOffline")}</WarningNote>
+      ) : null}
+
       <Card className="py-0">
         <CardContent className="flex flex-col gap-3 p-4">
           <p className="text-xs text-muted-foreground">
@@ -588,9 +603,16 @@ export function FilesPage() {
           transition={{ duration: 0.2, ease: MOTION_EASE }}
         >
           {loading && items.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 px-4 py-16 text-sm text-muted-foreground">
-              <Spinner />
-              {t("files.loading")}
+            <FileTableSkeleton label={t("files.loading")} />
+          ) : listFailed ? (
+            <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+              <p className="text-sm text-pretty text-muted-foreground">
+                {t("files.loadFailed")}
+              </p>
+              <Button size="sm" variant="outline" onClick={() => void list()}>
+                <RefreshCcwIcon data-icon="inline-start" />
+                {t("common.retry")}
+              </Button>
             </div>
           ) : visibleItems.length === 0 ? (
             <p className="px-4 py-16 text-center text-sm text-pretty text-muted-foreground">

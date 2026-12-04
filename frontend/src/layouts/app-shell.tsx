@@ -22,16 +22,17 @@ import { startRcloneStatusPolling } from "@/stores/rclone-store"
 import { useMediaQuery } from "@/lib/use-media-query"
 
 /**
- * 应用外壳布局：桌面（md 及以上）侧边栏贯穿窗口全高，和主区在同一个
- * 可拖宽面板组里。折叠只把侧栏收到图标宽度，主区不卸载，避免切折叠时
- * 丢掉页面状态。展开宽度记在 localStorage。移动端不渲染常驻侧栏，由
- * 顶栏开关唤出抽屉（MobileSidebar）。
+ * 应用外壳布局：顶栏横跨窗口全宽；下方左侧是侧边栏、右侧是路由主区，
+ * 两者在同一个可拖宽面板组里。折叠只把侧栏收到图标宽度，主区不卸载，
+ * 避免切折叠时丢掉页面状态。展开宽度记在 localStorage。移动端不渲染
+ * 常驻侧栏，由顶栏开关唤出抽屉（MobileSidebar）。
  */
 const SIDEBAR_STORAGE_KEY = "ourboros.sidebar"
 const SIDEBAR_LAYOUT_KEY = "ourboros.sidebar-layout"
 const SIDEBAR_WIDTH_KEY = "ourboros.sidebar-width"
-const SIDEBAR_DEFAULT_WIDTH = 216
-const SIDEBAR_COLLAPSED_WIDTH = 48
+const SIDEBAR_DEFAULT_WIDTH = 232
+/** 图标轨宽度：20px 图标 + 两侧留白，再窄图标就顶到边了。 */
+const SIDEBAR_COLLAPSED_WIDTH = 56
 
 /** 与 Tailwind 的 md 断点一致：767px 及以下按移动端处理。 */
 const MOBILE_QUERY = "(max-width: 767px)"
@@ -204,65 +205,72 @@ export function AppShell() {
     panel.collapse()
   }
 
-  const mainColumn = (
-    <div className="flex h-full min-h-0 flex-1 flex-col">
-      <AppHeader
-        sidebarCollapsed={collapsed}
-        onToggleSidebar={() =>
-          isMobile ? setDrawerRequested(true) : toggleCollapsed()
-        }
-        mobile={isMobile}
-      />
-      <PageViewport />
-    </div>
+  const header = (
+    <AppHeader
+      sidebarCollapsed={collapsed}
+      onToggleSidebar={() =>
+        isMobile ? setDrawerRequested(true) : toggleCollapsed()
+      }
+      mobile={isMobile}
+    />
   )
 
   if (isMobile) {
     return (
-      <div className="flex h-svh bg-background text-foreground select-none">
-        {mainColumn}
-        <MobileSidebar open={drawerOpen} onOpenChange={setDrawerRequested}>
-          <Sidebar />
-        </MobileSidebar>
+      <div className="flex h-svh flex-col bg-background text-foreground select-none">
+        {header}
+        <div className="relative flex min-h-0 flex-1">
+          <PageViewport />
+          <MobileSidebar open={drawerOpen} onOpenChange={setDrawerRequested}>
+            <Sidebar />
+          </MobileSidebar>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="flex h-svh bg-background text-foreground select-none">
-      <ResizablePanelGroup
-        orientation="horizontal"
-        elementRef={groupRef}
-        defaultLayout={shellStart.layout}
-        data-shell-animate={animateSidebar ? "" : undefined}
-        onLayoutChanged={(layout) => {
-          // 折叠宽度不写回展开布局，否则下次展开会回到图标轨。
-          if (collapsedRef.current) {
-            return
-          }
-          writeStorage(SIDEBAR_LAYOUT_KEY, JSON.stringify(layout))
-        }}
-      >
-        <ResizablePanel
-          id="sidebar"
-          panelRef={sidebarRef}
-          collapsible
-          collapsedSize={SIDEBAR_COLLAPSED_WIDTH}
-          defaultSize={
-            shellStart.collapsed
-              ? SIDEBAR_COLLAPSED_WIDTH
-              : SIDEBAR_DEFAULT_WIDTH
-          }
-          minSize={160}
-          maxSize={420}
-          groupResizeBehavior="preserve-pixel-size"
-          onResize={onSidebarResize}
+    <div className="flex h-svh flex-col bg-background text-foreground select-none">
+      {header}
+      <div className="flex min-h-0 flex-1">
+        <ResizablePanelGroup
+          orientation="horizontal"
+          elementRef={groupRef}
+          defaultLayout={shellStart.layout}
+          data-shell-animate={animateSidebar ? "" : undefined}
+          onLayoutChanged={(layout) => {
+            // 折叠宽度不写回展开布局，否则下次展开会回到图标轨。
+            if (collapsedRef.current) {
+              return
+            }
+            writeStorage(SIDEBAR_LAYOUT_KEY, JSON.stringify(layout))
+          }}
         >
-          <Sidebar />
-        </ResizablePanel>
-        <ResizableHandle />
-        <ResizablePanel id="main">{mainColumn}</ResizablePanel>
-      </ResizablePanelGroup>
+          <ResizablePanel
+            id="sidebar"
+            panelRef={sidebarRef}
+            collapsible
+            collapsedSize={SIDEBAR_COLLAPSED_WIDTH}
+            defaultSize={
+              shellStart.collapsed
+                ? SIDEBAR_COLLAPSED_WIDTH
+                : SIDEBAR_DEFAULT_WIDTH
+            }
+            minSize={160}
+            maxSize={420}
+            groupResizeBehavior="preserve-pixel-size"
+            onResize={onSidebarResize}
+          >
+            <Sidebar collapsed={collapsed} />
+          </ResizablePanel>
+          <ResizableHandle />
+          <ResizablePanel id="main">
+            <div className="flex h-full min-h-0 flex-1 flex-col">
+              <PageViewport />
+            </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
     </div>
   )
 }

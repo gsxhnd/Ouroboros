@@ -110,7 +110,8 @@ export function FileTable({
             return (
               <tr
                 key={name}
-                className="border-b transition-colors last:border-b-0 hover:bg-muted/50"
+                // 长目录列表按需渲染：视口外的行跳过布局与绘制。
+                className="border-b transition-colors [contain-intrinsic-size:auto_37px] [content-visibility:auto] last:border-b-0 hover:bg-muted/50"
               >
                 <td className="overflow-hidden px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">

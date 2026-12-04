@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { NAV_GROUPS, PINNED_NAV_ITEMS } from "@/app/nav"
 import { ActivePill } from "@/components/motion/reveal"
+import { Hint } from "@/components/common/hint"
 import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
 
@@ -13,9 +14,10 @@ import { cn } from "cn"
  * 主导航：按「工作区 / 系统」分组排序，激活项由路由位置决定。
  * 宽度由外壳的可折叠面板决定；窄于图标轨时用容器查询收起文字，
  * 拖动过程中文字随真实宽度消失，而不是等状态切换后突然换一版。
+ * 收成图标轨后（collapsed）名称改由悬浮提示补出，图标放大一档。
  * 展开 / 收起开关在顶栏（AppHeader）上；底部钉住设置入口与服务状态。
  */
-export function Sidebar() {
+export function Sidebar({ collapsed = false }: { collapsed?: boolean }) {
   const { t } = useTranslation()
 
   return (
@@ -27,7 +29,7 @@ export function Sidebar() {
         {NAV_GROUPS.map((group, groupIndex) => (
           <div key={group.id} className="flex min-w-0 flex-col gap-1">
             {groupIndex > 0 ? (
-              <Separator className="sidebar-collapsed-only mx-auto w-6" />
+              <Separator className="sidebar-collapsed-only mx-auto w-5" />
             ) : null}
             <p className="sidebar-expanded-only sidebar-collapses px-2.5 pt-2 pb-1 text-xs font-medium text-muted-foreground">
               {t(group.labelKey)}
@@ -39,7 +41,8 @@ export function Sidebar() {
                   key={item.path}
                   path={item.path}
                   label={t(item.labelKey)}
-                  icon={<item.icon />}
+                  icon={<item.icon className="sidebar-nav-icon size-[18px]" />}
+                  collapsed={collapsed}
                 />
               ))}
           </div>
@@ -51,10 +54,11 @@ export function Sidebar() {
             key={item.path}
             path={item.path}
             label={t(item.labelKey)}
-            icon={<item.icon />}
+            icon={<item.icon className="sidebar-nav-icon size-[18px]" />}
+            collapsed={collapsed}
           />
         ))}
-        <SidebarStatus />
+        <SidebarStatus collapsed={collapsed} />
       </div>
     </aside>
   )
@@ -62,9 +66,9 @@ export function Sidebar() {
 
 /**
  * 侧边栏底部的常驻 rclone 服务状态（原底部状态条并入这里）；
- * 图标轨里只保留状态圆点，运行中的圆点会轻轻呼吸。
+ * 图标轨里只保留状态圆点，运行中的圆点会轻轻呼吸，名称挪进悬浮提示。
  */
-function SidebarStatus() {
+function SidebarStatus({ collapsed }: { collapsed: boolean }) {
   const { t } = useTranslation()
   const status = useRcloneStore((state) => state.status)
 
@@ -78,6 +82,10 @@ function SidebarStatus() {
         ? t("shell.connected")
         : t("shell.running")
       : t("shell.stopped")
+  const version = status?.version
+    ? t("shell.rcloneVersion", { version: status.version })
+    : ""
+  const mode = status?.mode ? t(`overview.mode.${status.mode}`) : ""
   const dotClass = offline
     ? "bg-destructive"
     : running
@@ -85,26 +93,37 @@ function SidebarStatus() {
       : "bg-warning"
 
   return (
-    <div
-      className="sidebar-status flex flex-col gap-0.5 px-2.5 py-1.5 text-xs text-muted-foreground"
-      role="status"
-      aria-live="polite"
-      aria-label={label}
+    <Hint
+      content={
+        collapsed
+          ? [label, version, mode].filter(Boolean).join(" · ")
+          : undefined
+      }
+      side="right"
     >
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          className={cn("size-2 shrink-0 rounded-full", dotClass)}
-          aria-hidden
-        />
-        <span className="sidebar-expanded-only truncate">{label}</span>
+      <div
+        className="sidebar-status flex flex-col gap-0.5 px-2.5 py-1.5 text-xs text-muted-foreground"
+        role="status"
+        aria-live="polite"
+        aria-label={label}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn("size-2 shrink-0 rounded-full", dotClass)}
+            aria-hidden
+          />
+          <span className="sidebar-expanded-only truncate text-[13px]">
+            {label}
+          </span>
+        </div>
+        {status?.version ? (
+          <span className="sidebar-expanded-only sidebar-collapses truncate">
+            {version}
+            {mode ? ` · ${mode}` : ""}
+          </span>
+        ) : null}
       </div>
-      {status?.version ? (
-        <span className="sidebar-expanded-only sidebar-collapses truncate">
-          {t("shell.rcloneVersion", { version: status.version })}
-          {status.mode ? ` · ${t(`overview.mode.${status.mode}`)}` : ""}
-        </span>
-      ) : null}
-    </div>
+    </Hint>
   )
 }
 
@@ -113,22 +132,22 @@ function SidebarItem({
   path,
   label,
   icon,
+  collapsed,
 }: {
   path: string
   label: string
   icon: ReactNode
+  collapsed: boolean
 }) {
   const { pathname } = useLocation()
   const active = pathname === path || pathname.startsWith(`${path}/`)
-  return (
+  const link = (
     <NavLink
       to={path}
-      title={label}
+      // 收起后文字会从无障碍树里移除，名称改由 aria-label 提供。
+      aria-label={collapsed ? label : undefined}
       className={cn(
-        buttonVariants({
-          variant: "ghost",
-          size: "sm",
-        }),
+        buttonVariants({ variant: "ghost", size: "lg" }),
         "sidebar-item relative w-full justify-start px-2.5",
         active
           ? "font-medium text-sidebar-accent-foreground hover:bg-transparent hover:text-sidebar-accent-foreground"
@@ -138,10 +157,16 @@ function SidebarItem({
       {active ? (
         <ActivePill layoutId="sidebar-active" className="bg-sidebar-accent" />
       ) : null}
-      <span className="relative z-10 flex min-w-0 items-center gap-1.5">
+      <span className="relative z-10 flex min-w-0 items-center gap-2.5">
         {icon}
         <span className="sidebar-expanded-only truncate">{label}</span>
       </span>
     </NavLink>
+  )
+
+  return (
+    <Hint content={collapsed ? label : undefined} side="right">
+      {link}
+    </Hint>
   )
 }
