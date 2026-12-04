@@ -130,6 +130,7 @@
     "flowIdle": "rclone is running, but nothing is syncing or mounted right now.",
     "liveTitle": "Live throughput",
     "liveDescription": "Transfer speed of running tasks.",
+    "live": "Live",
     "pulseTitle": "Workspace",
     "pulseDescription": "Tasks, running transfers, and mounts.",
     "pulseLoading": "Reading workspace status…",

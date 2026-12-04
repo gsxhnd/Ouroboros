@@ -130,6 +130,7 @@
     "flowIdle": "rclone 在运行，但没有正在进行的同步或挂载。",
     "liveTitle": "实时吞吐",
     "liveDescription": "正在运行任务的传输速度。",
+    "live": "实时",
     "pulseTitle": "工作区",
     "pulseDescription": "任务、正在传输和挂载。",
     "pulseLoading": "正在读取工作区状态…",

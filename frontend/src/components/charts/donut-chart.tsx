@@ -28,10 +28,12 @@ export function DonutChart({
   slices,
   centerLabel,
   empty,
+  className,
 }: {
   slices: DonutSlice[]
   centerLabel: string
   empty?: string
+  className?: string
 }) {
   const arcsRef = useRef<SVGGElement>(null)
   const previous = useRef(new WeakMap<SVGPathElement, ArcSlice>())
@@ -107,7 +109,9 @@ export function DonutChart({
   }, [previous, reduced, slices])
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row">
+    <div
+      className={cn("flex flex-col items-center gap-4 sm:flex-row", className)}
+    >
       <svg
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         className="size-36 shrink-0"
