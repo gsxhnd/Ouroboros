@@ -20,6 +20,7 @@ export function SelectField<T extends string>({
   options,
   onChange,
   disabled,
+  invalid,
   className,
   placeholder,
 }: {
@@ -28,6 +29,7 @@ export function SelectField<T extends string>({
   options: Array<{ value: T; label: string }>
   onChange: (value: T) => void
   disabled?: boolean
+  invalid?: boolean
   className?: string
   placeholder?: string
 }) {
@@ -40,7 +42,7 @@ export function SelectField<T extends string>({
         onValueChange={(next) => onChange((next ?? "") as T)}
         disabled={disabled}
       >
-        <SelectTrigger className="w-full">
+        <SelectTrigger className="w-full" aria-invalid={invalid || undefined}>
           <SelectValue placeholder={placeholder ?? ""} />
         </SelectTrigger>
         <SelectContent>

@@ -38,6 +38,7 @@ export function LocalPathField({
   id,
   placeholder,
   ariaLabel,
+  invalid,
   className,
 }: {
   value: string
@@ -45,6 +46,7 @@ export function LocalPathField({
   id?: string
   placeholder?: string
   ariaLabel?: string
+  invalid?: boolean
   /** 应用到输入框整体（如宽度与 font-mono），由调用方按原样式传入。 */
   className?: string
 }) {
@@ -88,10 +90,11 @@ export function LocalPathField({
   }
 
   return (
-    <InputGroup className={className}>
+    <InputGroup className={className} aria-invalid={invalid || undefined}>
       <InputGroupInput
         id={id}
         aria-label={ariaLabel}
+        aria-invalid={invalid || undefined}
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
