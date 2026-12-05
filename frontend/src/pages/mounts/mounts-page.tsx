@@ -22,9 +22,9 @@ import { MountCard, mountTitle } from "@/components/mounts/mount-card"
 import { MountDialog } from "@/components/mounts/mount-dialog"
 import { subscribeMounts, useMountStore } from "@/stores/mount-store"
 import { endpointLabel } from "@/lib/sync/labels"
-import { callQuiet } from "@/lib/http/client"
-import type { MountTask, RemoteInfo } from "@/lib/types"
+import type { MountTask } from "@/lib/types"
 import { useRcloneStore } from "@/stores/rclone-store"
+import { useStorageStore } from "@/stores/storage-store"
 
 export function MountsPage() {
   const { t } = useTranslation()
@@ -39,8 +39,11 @@ export function MountsPage() {
   const rcloneRunning = useRcloneStore(
     (state) => state.status?.running ?? false
   )
+  // 与存储页共用同一份 remote 列表，避免弹窗里出现一份过期数据。
+  const remotes = useStorageStore((state) => state.remotes)
+  const storageLoaded = useStorageStore((state) => state.loaded)
+  const loadStorage = useStorageStore((state) => state.load)
 
-  const [remotes, setRemotes] = useState<RemoteInfo[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [startConfirm, setStartConfirm] = useState<MountTask | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<MountTask | null>(null)
@@ -48,11 +51,11 @@ export function MountsPage() {
 
   useEffect(() => {
     void load()
-    void callQuiet<{ remotes: RemoteInfo[] }>("/api/remotes")
-      .then((data) => setRemotes(data.remotes))
-      .catch(() => setRemotes([]))
+    if (!storageLoaded) {
+      void loadStorage()
+    }
     return subscribeMounts()
-  }, [load])
+  }, [load, storageLoaded, loadStorage])
 
   const markPending = (id: string, active: boolean) => {
     setPending((current) => {
