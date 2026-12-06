@@ -103,16 +103,22 @@ export function TaskCard({
   const lastResult = task.last_result
 
   return (
-    <Card
-      className="surface-interactive gap-0!"
-      onClick={onOpen}
-      title={t("sync.viewRuns")}
-    >
+    <Card className="surface-interactive relative gap-0!">
+      {/*
+        整卡可点。直接给 Card 挂 onClick 的话，卡片有 cursor-pointer 和悬停
+        抬起，键盘用户却既看不到焦点也按不到。铺一层按钮接管点击与键盘焦点，
+        需要自己处理交互的区域（开关、端点提示、底部操作区）用 relative 抬到
+        它上面——role="button" 会把卡片里的按钮嵌套进按钮，不合法。
+      */}
+      <button
+        type="button"
+        className="absolute inset-0 z-0 rounded-[inherit] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        onClick={onOpen}
+        aria-label={t("sync.viewRuns")}
+        title={t("sync.viewRuns")}
+      />
       <CardContent className="flex flex-col gap-3 pb-4">
-        <div
-          className="flex items-start justify-between gap-3"
-          onClick={(event) => event.stopPropagation()}
-        >
+        <div className="relative z-10 flex items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <div className="flex min-w-0 items-center gap-2">
               <span className="truncate text-sm font-medium">{task.name}</span>
@@ -161,8 +167,9 @@ export function TaskCard({
         </div>
 
         <div
-          className="grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center"
+          className="relative z-10 grid gap-1.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center"
           title={task.impact}
+          onClick={onOpen}
         >
           <EndpointBlock
             label={t("sync.source")}
@@ -213,10 +220,7 @@ export function TaskCard({
           {job ? <JobProgress job={job} /> : null}
         </Collapse>
       </CardContent>
-      <CardFooter
-        className="flex-wrap gap-2 border-t border-border/60"
-        onClick={(event) => event.stopPropagation()}
-      >
+      <CardFooter className="relative z-10 flex-wrap gap-2 border-t border-border/60">
         <Button size="xs" disabled={running || !task.enabled} onClick={onRun}>
           <PlayIcon data-icon="inline-start" />
           {t("sync.runNow")}
