@@ -30,6 +30,8 @@ export type AreaSeries = {
 }
 
 const HEIGHT = 176
+/** 提示框与光标竖线之间的间距。 */
+const TIP_OFFSET = 12
 
 /**
  * 多系列面积图。横轴是时间，纵轴由调用方格式化（速度用字节/秒）。
@@ -66,7 +68,7 @@ export function AreaChart({
     const data = series.filter((item) => item.points.length > 0)
     const svg = select(node)
     svg.attr("viewBox", `0 0 ${width} ${HEIGHT}`)
-    if (width < 120 || data.length === 0) {
+    if (data.length === 0) {
       svg.selectAll("*").remove()
       tip.style.display = "none"
       return
@@ -206,6 +208,14 @@ export function AreaChart({
           .filter((row): row is string => row !== null)
         tip.style.display = "block"
         tip.textContent = [formatClock(new Date(when)), ...rows].join("\n")
+        // 提示框跟着光标走，贴近右缘时翻到左侧，位移只走 transform。
+        const anchor = margin.left + px
+        const tipWidth = tip.offsetWidth
+        const toRight = anchor + TIP_OFFSET + tipWidth <= width
+        const left = toRight
+          ? anchor + TIP_OFFSET
+          : anchor - TIP_OFFSET - tipWidth
+        tip.style.transform = `translateX(${Math.max(0, Math.round(left))}px)`
       })
       .on("mouseleave", () => {
         cursor.attr("opacity", 0)
@@ -215,7 +225,7 @@ export function AreaChart({
     return () => {
       svg.selectAll("*").interrupt()
     }
-  }, [formatRef, gradPrefix, reduced, series, width])
+  }, [gradPrefix, reduced, series, width])
 
   useLayoutEffect(() => {
     const host = hostRef.current
@@ -249,7 +259,7 @@ export function AreaChart({
           />
           <div
             ref={tipRef}
-            className="pointer-events-none absolute top-1 right-1 max-w-56 rounded-md bg-popover px-2 py-1 text-[11px] leading-relaxed whitespace-pre text-popover-foreground ring-1 ring-foreground/10"
+            className="pointer-events-none absolute top-1 left-0 max-w-56 rounded-md bg-popover px-2 py-1 text-[11px] leading-relaxed whitespace-pre text-popover-foreground ring-1 ring-foreground/10"
             style={{ display: "none" }}
           />
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
@@ -283,6 +293,11 @@ export function AreaChart({
   )
 }
 
+/**
+ * 绑定系列到 path 元素。`d` 不做过渡：d3 默认按字符串插值，而采样每
+ * 900ms 追加一个点，路径里的数字个数随时会变，中间帧对不上就会画出
+ * 畸形曲线。新点直接落位，只让颜色做过渡。
+ */
 function bindPaths(
   layer: Selection<SVGGElement, unknown, null, undefined>,
   data: AreaSeries[],
@@ -295,7 +310,7 @@ function bindPaths(
     .selectAll<SVGPathElement, AreaSeries>("path")
     .data(data, (item) => item.id)
   joined.exit().remove()
-  joined
+  const merged = joined
     .enter()
     .append("path")
     .attr("fill", (item) => (fill ? colorOf(item.id) : "none"))
@@ -306,11 +321,12 @@ function bindPaths(
     .attr("stroke-linecap", "round")
     .attr("d", (item) => pathOf(item))
     .merge(joined)
+  merged.attr("d", (item) => pathOf(item))
+  merged
     .transition()
     .duration(duration)
     .attr("fill", (item) => (fill ? colorOf(item.id) : "none"))
     .attr("stroke", (item) => (fill ? "none" : colorOf(item.id)))
-    .attr("d", (item) => pathOf(item))
 }
 
 function nearest(points: AreaPoint[], time: number): AreaPoint | null {
