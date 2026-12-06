@@ -232,20 +232,38 @@
   background-color: color-mix(in oklab, var(--card) 92%, var(--foreground));
 }
 
-/* 运行中的状态点：扩散一圈，而不是把圆点本身闪没。 */
+/*
+ * 运行中的状态点：外圈扩散一圈，而不是把圆点本身闪没。
+ * 扩散环是伪元素，只动 transform / opacity 这两个合成器属性；环上的
+ * box-shadow 是静态的，随图层光栅化一次即可。以前直接动画 box-shadow，
+ * 每一帧都要重新 paint，是最贵的动画之一。
+ */
+.status-live,
+.overview-live-dot {
+  position: relative;
+}
+
+.status-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px
+    color-mix(in oklab, var(--status-live, var(--warning)) 55%, transparent);
+  animation: status-live 1.8s ease-out infinite;
+  will-change: transform, opacity;
+}
+
 @keyframes status-live {
   0% {
-    box-shadow: 0 0 0 0
-      color-mix(in oklab, var(--status-live, var(--warning)) 55%, transparent);
+    transform: scale(0.5);
+    opacity: 1;
   }
   70%,
   100% {
-    box-shadow: 0 0 0 5px transparent;
+    transform: scale(1.35);
+    opacity: 0;
   }
-}
-
-.status-live {
-  animation: status-live 1.8s ease-out infinite;
 }
 
 /* 链路画布的流动虚线：沿连线方向匀速滚动。 */
@@ -261,7 +279,11 @@
 
 /* ===== 概览页动效 ===== */
 
-/* 页面氛围：三团极淡的品牌色缓慢漂移，替掉一整块静态灰底。 */
+/*
+ * 页面氛围：三团极淡的品牌色，替掉一整块静态灰底。
+ * 保持静态：以前用 background-position 做 22s 的漂移，作用在整页最大的
+ * 元素上且永不停止，等于每帧全页重绘——氛围感收益很小，代价却是常驻的。
+ */
 .overview-page-bg {
   background-color: var(--background);
   background-image:
@@ -281,27 +303,26 @@
       transparent 70%
     );
   background-repeat: no-repeat;
-  background-size: 135% 135%;
-  animation: overview-ambient 22s ease-in-out infinite alternate;
 }
 
-@keyframes overview-ambient {
-  0% {
-    background-position:
-      0% 0%,
-      100% 0%,
-      55% 100%;
-  }
-  100% {
-    background-position:
-      12% 8%,
-      88% 12%,
-      40% 88%;
-  }
-}
-
-/* 卡片角落柔光：静态渐变，不做周期性扫光，避免每隔几秒闪过一道彩光。 */
+/*
+ * 卡片角落柔光：静态渐变，不做周期性扫光，避免每隔几秒闪过一道彩光。
+ * 画在 ::before 上并用 isolation 单独开一层，z-index:-1 让它落在卡片自身
+ * 背景之上、内容之下——调用方不用再给 CardHeader / CardContent 手写
+ * `relative` 来抢层级。
+ */
 .overview-glow-card {
+  position: relative;
+  isolation: isolate;
+}
+
+.overview-glow-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
   background-image: radial-gradient(
     75% 120% at 100% 0%,
     color-mix(in oklab, var(--glow, var(--primary)) 12%, transparent),
@@ -329,33 +350,7 @@
   animation: overview-signal-pulse 1.4s ease-in-out infinite;
 }
 
-/* 连接状态光环：锥形渐变裁成细圈，整圈旋转时带一颗卫星点。 */
-.overview-orbit-ring {
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    color-mix(in oklab, var(--orb-tone) 85%, transparent) 90deg,
-    transparent 190deg,
-    transparent 360deg
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2px),
-    #000 calc(100% - 2px)
-  );
-  animation: overview-spin 3.2s linear infinite;
-}
-
-.overview-orbit-dot {
-  animation: overview-spin 3.2s linear infinite;
-}
-
-.overview-orbit-dot::after,
+/* 枢纽外圈的卫星轨道。 */
 .overview-hub-orbit::after {
   content: "";
   position: absolute;
@@ -374,8 +369,19 @@
   }
 }
 
-/* 链路中轴上穿行的粒子与枢纽外圈的卫星轨道。 */
+/*
+ * 链路中轴上穿行的粒子。位移走 transform（合成器属性），不动画 left：
+ * left 是布局属性，每帧都要重新布局。载体是整条轨道宽度，translateX(100%)
+ * 正好等于一个轨道宽度，圆点画在载体的 ::before 上。
+ */
 .overview-particle {
+  animation: overview-particle 2.7s linear infinite;
+  will-change: transform, opacity;
+}
+
+.overview-particle::before {
+  content: "";
+  position: absolute;
   top: 50%;
   left: 0;
   width: 4px;
@@ -384,24 +390,20 @@
   border-radius: 9999px;
   background: var(--chart-1);
   box-shadow: 0 0 8px color-mix(in oklab, var(--chart-1) 70%, transparent);
-  animation: overview-particle 2.7s linear infinite;
 }
 
 @keyframes overview-particle {
   0% {
-    left: 0;
+    transform: translateX(0);
     opacity: 0;
-    transform: scale(0.5);
   }
   12%,
   88% {
     opacity: 1;
-    transform: scale(1);
   }
   100% {
-    left: 100%;
+    transform: translateX(100%);
     opacity: 0;
-    transform: scale(0.5);
   }
 }
 
@@ -409,19 +411,15 @@
   animation: overview-spin 9s linear infinite;
 }
 
-/* LIVE 标记与统计块的轻微反馈。 */
-@keyframes overview-live {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in oklab, var(--success) 60%, transparent);
-  }
-  70%,
-  100% {
-    box-shadow: 0 0 0 5px transparent;
-  }
-}
-
-.overview-live-dot {
-  animation: overview-live 1.8s ease-out infinite;
+/* LIVE 标记的光点扩散环：与 status-live 同一套合成器动画。 */
+.overview-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--success) 60%, transparent);
+  animation: status-live 1.8s ease-out infinite;
+  will-change: transform, opacity;
 }
 
 .overview-stat {
@@ -549,26 +547,20 @@
   transition: none;
 }
 
+/*
+ * 减少动态效果：通配把动画压到一帧。手工枚举类名追不上 tw-animate-css
+ * （dialog / popover / menu / select 的 animate-in / animate-out）和
+ * tailwind 自带的 animate-pulse / animate-spin，开了「减少动态效果」的
+ * 用户照样会看到弹窗缩放、骨架屏闪烁。通配兜底之后再单独处理两个
+ * 需要彻底静止的位移。
+ */
 @media (prefers-reduced-motion: reduce) {
-  .surface-interactive,
-  .surface-hover,
-  .status-live,
-  .flow-dash,
-  .overview-page-bg,
-  .overview-orbit-ring,
-  .overview-orbit-dot,
-  .overview-particle,
-  .overview-hub-orbit,
-  .overview-signal-pulse,
-  .overview-live-dot,
-  .overview-stat,
-  [data-shell-animate] > [data-panel],
-  [data-shell-animate] .sidebar-expanded-only,
-  [data-shell-animate] .sidebar-collapses,
-  [data-shell-animate] .sidebar-collapsed-only,
-  [data-shell-animate] .sidebar-nav-icon {
-    animation: none;
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
   .overview-page-bg {
     background-image: none;
