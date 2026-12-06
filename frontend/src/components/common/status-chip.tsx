@@ -38,7 +38,11 @@ const DOT_CLASS: Record<Tone, string> = {
   idle: "bg-muted-foreground/50",
 }
 
-/** 任务、挂载、rclone 等状态的统一标签，颜色表达成功 / 进行中 / 失败 / 空闲。 */
+/**
+ * 任务、挂载、rclone 等状态的统一标签，颜色表达成功 / 进行中 / 失败 / 空闲。
+ * 尺寸与圆角跟 Badge 对齐（h-5 + rounded-4xl）：两者经常出现在同一行里，
+ * 以前一个是胶囊一个是方角，看起来像两套体系。
+ */
 export function StatusChip({ status }: { status: string | null }) {
   const { t } = useTranslation()
   if (!status) {
@@ -48,7 +52,7 @@ export function StatusChip({ status }: { status: string | null }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors duration-200",
+        "inline-flex h-5 shrink-0 items-center gap-1.5 rounded-4xl px-2 text-xs font-medium whitespace-nowrap transition-colors duration-200",
         TONE_CLASS[tone]
       )}
     >
