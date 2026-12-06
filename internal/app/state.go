@@ -84,7 +84,7 @@ func New(ctx context.Context, cfg Config) (*State, error) {
 	notifier := notify.NewSender()
 	jobStore := jobs.New(ctx, bus, supervisor, recordJobStart(hist), recordJobResult(workspaceStore, hist, settingsStore, notifier))
 	return &State{
-		Version:           version.Version,
+		Version:           version.Display(),
 		HomeDir:           home,
 		DataDir:           dataDir,
 		Origins:           CORSOrigins(cfg.BindHost, cfg.BindPort),

@@ -10,8 +10,47 @@ on:
 # tag 推送（v*）产出 <版本> + latest，手动触发产出 <分支或 tag> + sha-<短哈希>。
 
 jobs:
+  # 发布前先跑和 ci.yml 相同的检查：tag 推送不会触发 ci.yml（它只监听分支和 PR），
+  # 所以构建镜像的 job 必须自己挡住坏提交。
+  go:
+    name: Go tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - name: Test
+        run: go test ./internal/... ./cmd/ourboros
+
+  web:
+    name: Web checks
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.18"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Format
+        run: npm run format:check
+      - name: Test
+        run: npm test
+
   docker:
     name: Docker image
+    needs: [go, web]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -44,13 +83,26 @@ jobs:
         with:
           go-version: "1.26"
           cache: true
+      # 版本号来自 tag（v0.0.1 -> 0.0.1），用 -X 注入 internal/version.Version。
+      # 手动触发时没有 tag，用分支名 + 短哈希，避免镜像自称是正式版本。
+      - name: Resolve version
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="${GITHUB_REF_NAME}-$(git rev-parse --short HEAD)"
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+          echo "building version ${version}" >> "$GITHUB_STEP_SUMMARY"
       - name: Build server binaries
         run: |
           set -euo pipefail
           for arch in amd64 arm64; do
             mkdir -p "dist/linux/${arch}"
             CGO_ENABLED=0 GOOS=linux GOARCH="${arch}" go build \
-              -trimpath -buildvcs=false -ldflags="-s -w" \
+              -trimpath -buildvcs=false \
+              -ldflags="-s -w -X github.com/gsxhnd/ourboros/internal/version.Version=${VERSION}" \
               -o "dist/linux/${arch}/ourboros" ./cmd/ourboros
           done
 
@@ -81,11 +133,15 @@ jobs:
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       # 暂存的二进制必须能跑：架构放错在这里暴露，而不是等到容器起不来。
+      # 同时校验注入的版本号，避免又退回成编译期默认值。
       - name: Verify staged binaries
         run: |
           set -euo pipefail
           for arch in amd64 arm64; do
-            "dist/linux/${arch}/ourboros" version
+            out="$("dist/linux/${arch}/ourboros" version)"
+            echo "${arch}: ${out}"
+            [ "${out}" = "ourboros v${VERSION}" ] \
+              || { echo "unexpected version for ${arch}: ${out}" >&2; exit 1; }
             "dist/linux/${arch}/rclone" version | head -n 1
           done
 

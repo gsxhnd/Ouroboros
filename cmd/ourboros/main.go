@@ -30,7 +30,7 @@ func main() {
 	case "help", "":
 		fmt.Print(cli.Help())
 	case "version":
-		fmt.Println("ourboros v" + version.Version)
+		fmt.Println("ourboros " + version.Display())
 	case "server":
 		if err := run(command.Server); err != nil {
 			slog.Error("server exited", "err", err)

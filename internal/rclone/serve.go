@@ -32,7 +32,7 @@ func (s *Supervisor) OpenServe(ctx context.Context, locator paths.Locator) (*htt
 	if err != nil {
 		return nil, core.Transport(redactAuth(err.Error(), auth))
 	}
-	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	if auth != nil {
 		req.SetBasicAuth(auth.User, auth.Pass)
 	}

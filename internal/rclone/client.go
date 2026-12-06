@@ -42,7 +42,7 @@ func (c *Client) Call(ctx context.Context, rcURL string, auth *Auth, command str
 		return Response{}, core.Transport(redactAuth(err.Error(), auth))
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	if auth != nil {
 		req.SetBasicAuth(auth.User, auth.Pass)
 	}
@@ -104,7 +104,7 @@ func (c *Client) CallUpload(ctx context.Context, rcURL string, auth *Auth, comma
 		return Response{}, core.Transport(redactAuth(err.Error(), auth))
 	}
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	if auth != nil {
 		req.SetBasicAuth(auth.User, auth.Pass)
 	}
@@ -152,7 +152,7 @@ func (c *Client) GetText(ctx context.Context, rawURL string) (string, error) {
 	if err != nil {
 		return "", core.Transport(err.Error())
 	}
-	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	res, err := c.http.Do(req)
 	if err != nil {
 		return "", core.Transport(err.Error())
@@ -173,7 +173,7 @@ func (c *Client) GetStream(ctx context.Context, rawURL string) (*http.Response, 
 	if err != nil {
 		return nil, core.Transport(err.Error())
 	}
-	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, core.Transport(err.Error())

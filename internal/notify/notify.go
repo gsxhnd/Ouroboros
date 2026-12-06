@@ -72,7 +72,7 @@ func (s *Sender) Send(ctx context.Context, cfg Config, event Event) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "ourboros/"+version.Version)
+	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	response, err := s.client.Do(req)
 	if err != nil {
 		return err
