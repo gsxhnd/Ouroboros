@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { AnimatePresence, m, useReducedMotion } from "motion/react"
 
 import { MOTION_EASE } from "@/components/motion/reveal"
 
@@ -37,7 +37,7 @@ export function MobileSidebar({
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div
+        <m.div
           key="mobile-nav-backdrop"
           aria-hidden
           className="fixed inset-0 z-40 bg-black/40 md:hidden"
@@ -49,7 +49,7 @@ export function MobileSidebar({
         />
       ) : null}
       {open ? (
-        <motion.aside
+        <m.aside
           key="mobile-nav"
           role="dialog"
           aria-modal="true"
@@ -67,7 +67,7 @@ export function MobileSidebar({
           }}
         >
           {children}
-        </motion.aside>
+        </m.aside>
       ) : null}
     </AnimatePresence>
   )

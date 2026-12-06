@@ -7,7 +7,7 @@ import {
   PanelLeftOpenIcon,
   SunIcon,
 } from "lucide-react"
-import { AnimatePresence, motion, useReducedMotion } from "motion/react"
+import { AnimatePresence, m, useReducedMotion } from "motion/react"
 
 import { CommandPalette } from "@/layouts/command-palette"
 import { RcloneStatusChip } from "@/layouts/rclone-status-chip"
@@ -30,7 +30,7 @@ function ThemeGlyph({ dark }: { dark: boolean }) {
   }
   return (
     <AnimatePresence mode="wait" initial={false}>
-      <motion.span
+      <m.span
         key={dark ? "sun" : "moon"}
         initial={{ opacity: 0, rotate: -30, scale: 0.7 }}
         animate={{ opacity: 1, rotate: 0, scale: 1 }}
@@ -39,7 +39,7 @@ function ThemeGlyph({ dark }: { dark: boolean }) {
         className="flex"
       >
         {icon}
-      </motion.span>
+      </m.span>
     </AnimatePresence>
   )
 }

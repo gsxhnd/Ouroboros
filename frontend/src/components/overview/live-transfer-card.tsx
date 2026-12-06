@@ -2,10 +2,8 @@ import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
 import { AreaChart } from "@/components/charts/area-chart"
-import {
-  AnimatedValue,
-  LivePulse,
-} from "@/components/overview/overview-effects"
+import { AnimatedValue } from "@/components/motion/reveal"
+import { LivePulse } from "@/components/overview/overview-effects"
 import {
   Card,
   CardAction,
@@ -37,14 +35,14 @@ export function LiveTransferCard({ jobs }: { jobs: JobSnapshot[] }) {
 
   return (
     <Card className="overview-glow-card [--glow:var(--chart-3)]">
-      <CardHeader className="relative">
+      <CardHeader>
         <CardTitle>{t("overview.liveTitle")}</CardTitle>
         <CardDescription>{t("overview.liveDescription")}</CardDescription>
         <CardAction className="self-center">
           <LivePulse active={liveJobs.length > 0} label={t("overview.live")} />
         </CardAction>
       </CardHeader>
-      <CardContent className="relative flex flex-col gap-2">
+      <CardContent className="flex flex-col gap-2">
         <div className="flex items-baseline gap-1.5">
           <AnimatedValue
             value={totalSpeed}

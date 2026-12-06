@@ -13,7 +13,7 @@ import {
   PlayIcon,
   SquareIcon,
 } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { m, useReducedMotion } from "motion/react"
 import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
@@ -167,7 +167,7 @@ function FactItem({
 }) {
   const reduced = useReducedMotion()
   return (
-    <motion.div
+    <m.div
       className={cn(
         "group/fact flex min-w-0 items-center gap-2 rounded px-1 py-1.5 transition-colors hover:bg-muted/50",
         !last && "border-b border-border/60"
@@ -192,7 +192,7 @@ function FactItem({
       >
         {fact.value}
       </dd>
-    </motion.div>
+    </m.div>
   )
 }
 

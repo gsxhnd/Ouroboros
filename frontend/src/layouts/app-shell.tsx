@@ -1,6 +1,5 @@
-import { memo, useCallback, useEffect, useRef, useState, Suspense } from "react"
+import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { Outlet } from "react-router"
 import { useReducedMotion } from "motion/react"
 import {
   usePanelRef,
@@ -88,16 +87,13 @@ function PageLoading() {
  * 折叠动画前后 AppShell 的状态翻转（动画开关、折叠图标）不再连带
  * 整棵页面子树同步重渲染——重内容页面（表格、图表）上那些渲染块
  * 正好砸在动画帧之间，是折叠时画面抖动的主因。路由导航走 context，
- * 能穿透 memo 边界，切页不受影响。懒加载页面的 Suspense 也在这里。
+ * 能穿透 memo 边界，切页不受影响。路由元素与懒加载的 Suspense 都由
+ * PageTransition 自己持有（退出层要留住旧页的内容）。
  */
 const PageViewport = memo(function PageViewport() {
   return (
     <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted/40 select-text">
-      <PageTransition>
-        <Suspense fallback={<PageLoading />}>
-          <Outlet />
-        </Suspense>
-      </PageTransition>
+      <PageTransition fallback={<PageLoading />} />
     </main>
   )
 })

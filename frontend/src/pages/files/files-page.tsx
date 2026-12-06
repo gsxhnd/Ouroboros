@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { motion, useReducedMotion } from "motion/react"
+import { m, useReducedMotion } from "motion/react"
 import {
   ChevronRightIcon,
   CornerLeftUpIcon,
@@ -527,7 +527,7 @@ export function FilesPage() {
                   {t("files.root")}
                 </Button>
                 {crumbs.map((crumb, index) => (
-                  <motion.span
+                  <m.span
                     key={crumbs.slice(0, index + 1).join("/")}
                     initial={reducedMotion ? false : { opacity: 0, x: -6 }}
                     animate={{ opacity: 1, x: 0 }}
@@ -548,12 +548,12 @@ export function FilesPage() {
                     >
                       {crumb}
                     </Button>
-                  </motion.span>
+                  </m.span>
                 ))}
               </>
             ) : (
               localCrumbs.map((crumb, index) => (
-                <motion.span
+                <m.span
                   key={crumb.path}
                   initial={reducedMotion ? false : { opacity: 0, x: -6 }}
                   animate={{ opacity: 1, x: 0 }}
@@ -574,7 +574,7 @@ export function FilesPage() {
                   >
                     {crumb.name}
                   </Button>
-                </motion.span>
+                </m.span>
               ))
             )}
           </div>
@@ -592,7 +592,7 @@ export function FilesPage() {
         </div>
         <Separator />
         {/* 目录切换时整块淡入；排序、过滤不换 key，保持即时反馈。 */}
-        <motion.div
+        <m.div
           key={
             fsKind === "remote"
               ? `${remoteName}:${remotePath}`
@@ -644,7 +644,7 @@ export function FilesPage() {
               onDelete={(item) => setDeleteTarget(item)}
             />
           )}
-        </motion.div>
+        </m.div>
       </Card>
 
       <MkdirDialog

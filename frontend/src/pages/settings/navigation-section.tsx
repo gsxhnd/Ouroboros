@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
-import { motion, useReducedMotion } from "motion/react"
+import { m, useReducedMotion } from "motion/react"
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -98,7 +98,7 @@ export function NavigationSection() {
                 onDragEnd={clearDrag}
                 className="list-none"
               >
-                <motion.div
+                <m.div
                   layout={!reduced}
                   transition={{ duration: 0.22 }}
                   className={cn(
@@ -146,7 +146,7 @@ export function NavigationSection() {
                       <ArrowDownIcon />
                     </Button>
                   </div>
-                </motion.div>
+                </m.div>
               </li>
             )
           })}

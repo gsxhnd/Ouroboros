@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { CloudIcon } from "lucide-react"
-import { motion, useReducedMotion } from "motion/react"
+import { m, useReducedMotion } from "motion/react"
 
 import { StatusChip } from "@/components/common/status-chip"
 import {
@@ -9,7 +9,11 @@ import {
   type StatusNode,
 } from "@/components/overview/status-flow-node"
 import { FlowParticles } from "@/components/overview/overview-effects"
-import { Collapse, MOTION_EASE } from "@/components/motion/reveal"
+import {
+  Collapse,
+  MOTION_DURATION,
+  MOTION_EASE,
+} from "@/components/motion/reveal"
 import {
   Card,
   CardContent,
@@ -51,17 +55,17 @@ export function StatusFlowCard({
     () => (pulse?.mounts ?? []).filter((mount) => mount.status === "mounted"),
     [pulse?.mounts]
   )
-  const leftNodes = useMemo(() => jobs.map(jobNode), [jobs])
+  const leftNodes = useMemo(() => jobs.map((job) => jobNode(job, t)), [jobs, t])
   const rightNodes = useMemo(() => mounts.map(mountNode), [mounts])
   const flowing = leftNodes.length + rightNodes.length > 0 && rcloneUp
 
   return (
     <Card className="overview-glow-card [--glow:var(--chart-2)]">
-      <CardHeader className="relative">
+      <CardHeader>
         <CardTitle>{t("overview.flowTitle")}</CardTitle>
         <CardDescription>{t("overview.flowDescription")}</CardDescription>
       </CardHeader>
-      <CardContent className="relative flex flex-col gap-4">
+      <CardContent className="flex flex-col gap-4">
         <div className="grid min-w-0 grid-cols-[minmax(6rem,1fr)_4.5rem_minmax(6rem,1fr)] items-stretch justify-items-stretch gap-x-1">
           <div className="flex min-w-0 flex-col justify-center gap-2">
             {leftNodes.length > 0 ? (
@@ -138,11 +142,15 @@ export function StatusFlowCard({
   )
 }
 
-function jobNode(job: OverviewPulse["jobs"][number]): StatusNode {
+function jobNode(
+  job: OverviewPulse["jobs"][number],
+  t: (key: string) => string
+): StatusNode {
   return {
     id: job.id,
     icon: "sync",
-    title: operationLabel(job, (key) => key),
+    // 必须传真实的 t：这里渲染的是节点标题，StatusButton 不会再翻译一次。
+    title: operationLabel(job, t),
     detail: `${locatorLabel(job.source)} → ${locatorLabel(job.target)}`,
     status: job.status,
   }
@@ -177,13 +185,13 @@ function ActiveJobRow({
   const reduced = useReducedMotion()
   const percentage = Math.min(100, Math.max(0, job.progress.percentage))
   return (
-    <motion.li
+    <m.li
       className="flex min-w-0 flex-col gap-1.5 rounded-lg bg-muted/50 px-3 py-2"
       initial={reduced ? false : { opacity: 0, x: -10 }}
       animate={{ opacity: 1, x: 0 }}
       whileHover={reduced ? undefined : { x: 2 }}
       transition={{
-        duration: 0.3,
+        duration: MOTION_DURATION.base,
         ease: MOTION_EASE,
         delay: reduced ? 0 : index * 0.05,
       }}
@@ -209,14 +217,17 @@ function ActiveJobRow({
         aria-valuemin={0}
         aria-valuemax={100}
       >
-        <motion.div
+        <m.div
           className="h-full rounded-full bg-linear-to-r from-chart-2 to-chart-1"
           initial={reduced ? false : { width: 0 }}
           animate={{ width: `${percentage}%` }}
-          transition={{ duration: reduced ? 0 : 0.5, ease: MOTION_EASE }}
+          transition={{
+            duration: reduced ? 0 : MOTION_DURATION.slow,
+            ease: MOTION_EASE,
+          }}
         />
       </div>
-    </motion.li>
+    </m.li>
   )
 }
 
@@ -253,7 +264,7 @@ function RcloneHub({
             className="overview-hub-orbit absolute -inset-1.5 rounded-full border border-dashed border-primary/35"
           />
         ) : null}
-        <motion.span
+        <m.span
           className={cn(
             "relative flex size-11 items-center justify-center rounded-full ring-1 transition-colors",
             running && "status-live [--status-live:var(--chart-1)]",
@@ -267,11 +278,11 @@ function RcloneHub({
           transition={
             animated
               ? { duration: 2.8, repeat: Infinity, ease: "easeInOut" }
-              : { duration: 0.2 }
+              : { duration: MOTION_DURATION.fast }
           }
         >
           <CloudIcon className="size-5" aria-hidden />
-        </motion.span>
+        </m.span>
       </span>
       <span className="text-[10px] leading-none font-medium text-muted-foreground">
         {label}
