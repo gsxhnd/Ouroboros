@@ -34,7 +34,7 @@ OURBOROS_TOKEN=your-token docker compose -f docker-compose.dev.yml up
 
 服务绑定 `0.0.0.0`（端口映射需要），因此必须配置 token：浏览器首次打开时在令牌输入门里粘贴同一个值。宿主机上配合 `task dev:web` 即可在浏览器里开发、后端跑在容器里；容器内没有 rclone 时服务照常启动，rclone 相关操作返回未就绪状态。
 
-发布镜像由 GitHub Actions 构建：`.github/workflows/release.docker.yml` 在 tag 推送（`v*`）或手动触发时先跑 Go 与前端检查，再编译前端与 Go 服务（tag 里的版本号通过 `-ldflags -X` 注入，`ourboros version` 与 `/api/system/info` 都读它）、从官网 `downloads.rclone.org` 下载 rclone 并用同目录的 `SHA256SUMS` 校验，再推送 `ghcr.io/gsxhnd/ourboros`（`linux/amd64` + `linux/arm64`）。根目录 `Dockerfile` 不做任何编译，只把 `dist/` 下的产物装进镜像：
+发布镜像由 GitHub Actions 构建：`.github/workflows/release.docker.yml` 在 tag 推送（`v*`）或手动触发时先跑 Go 与前端检查，再编译前端与 Go 服务（tag 里的版本号通过 `-ldflags -X` 注入，`ourboros version` 与 `/api/system/info` 都读它）、从官网 `downloads.rclone.org` 下载 rclone 并用同目录的 `SHA256SUMS` 校验，再推送 `ghcr.io/gsxhnd/ourboros`（`linux/amd64` + `linux/arm64`）；tag 推送成功后还会建一条 GitHub Release，正文自动生成并附上 `docker pull` 坐标。根目录 `Dockerfile` 不做任何编译，只把 `dist/` 下的产物装进镜像：
 
 ```text
 dist/web                      frontend 的 npm run build 输出

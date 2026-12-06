@@ -165,3 +165,42 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # tag 推送后建一条 GitHub Release：正文用 GitHub 自动生成的变更列表，末尾补镜像坐标。
+  # 单独一个 job 是为了只在这里申请 contents: write，不把写权限带到推镜像的 job 上。
+  # 手动触发没有 tag，直接跳过。
+  release:
+    name: GitHub Release
+    needs: [docker]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      # 不 checkout：gh 在 GITHUB_REPOSITORY/GH_REPO 下解析仓库，notes 也由 API 生成。
+      # workflow_dispatch 重跑同一个 tag 时 release 已存在，这里直接跳过而不是报错。
+      - name: Create release
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "release ${TAG} already exists, skipping" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          body="$(gh api -X POST "repos/${GH_REPO}/releases/generate-notes" \
+            -f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}" --jq .body)"
+          {
+            printf '%s\n\n' "${body}"
+            printf '### Docker image\n\n'
+            printf '```\ndocker pull %s:%s\n```\n\n' "${IMAGE}" "${TAG#v}"
+            printf 'Platforms: `linux/amd64`, `linux/arm64`. Also tagged `latest`.\n'
+          } > notes.md
+          gh release create "${TAG}" \
+            --title "${TAG}" \
+            --notes-file notes.md \
+            --verify-tag
+          rm -f notes.md
