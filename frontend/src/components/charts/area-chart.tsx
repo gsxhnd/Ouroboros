@@ -74,6 +74,8 @@ export function AreaChart({
       return
     }
 
+    // 提示框不能宽过图表本身，否则贴近边缘时仍会溢出；长任务名在行内截断。
+    tip.style.maxWidth = `${Math.max(120, Math.min(width - TIP_OFFSET, 384))}px`
     const margin = { top: 12, right: 8, bottom: 26, left: 56 }
     const innerW = width - margin.left - margin.right
     const innerH = HEIGHT - margin.top - margin.bottom
@@ -200,14 +202,30 @@ export function AreaChart({
         const [px] = pointer(event)
         const when = x.invert(px).getTime()
         cursor.attr("x1", px).attr("x2", px).attr("opacity", 1)
+        const time = document.createElement("div")
+        time.className = "text-muted-foreground"
+        time.textContent = formatClock(new Date(when))
         const rows = data
           .map((item) => {
             const point = nearest(item.points, when)
-            return point ? `${item.label}  ${formatRef.current(point.y)}` : null
+            if (!point) {
+              return null
+            }
+            const row = document.createElement("div")
+            row.className = "flex min-w-0 items-center gap-3"
+            const label = document.createElement("span")
+            label.className = "min-w-0 truncate"
+            label.textContent = item.label
+            label.title = item.label
+            const value = document.createElement("span")
+            value.className = "shrink-0 font-medium tabular-nums"
+            value.textContent = formatRef.current(point.y)
+            row.append(label, value)
+            return row
           })
-          .filter((row): row is string => row !== null)
-        tip.style.display = "block"
-        tip.textContent = [formatClock(new Date(when)), ...rows].join("\n")
+          .filter((row): row is HTMLDivElement => row !== null)
+        tip.replaceChildren(time, ...rows)
+        tip.style.display = "flex"
         // 提示框跟着光标走，贴近右缘时翻到左侧，位移只走 transform。
         const anchor = margin.left + px
         const tipWidth = tip.offsetWidth
@@ -259,7 +277,7 @@ export function AreaChart({
           />
           <div
             ref={tipRef}
-            className="pointer-events-none absolute top-1 left-0 max-w-56 rounded-md bg-popover px-2 py-1 text-[11px] leading-relaxed whitespace-pre text-popover-foreground ring-1 ring-foreground/10"
+            className="pointer-events-none absolute top-1 left-0 z-10 flex max-w-[min(85vw,24rem)] flex-col gap-0.5 rounded-md bg-popover px-2.5 py-1.5 text-[11px] leading-relaxed text-popover-foreground shadow-lg ring-1 ring-foreground/10"
             style={{ display: "none" }}
           />
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
