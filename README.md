@@ -1,17 +1,17 @@
 # Ourboros
 
-Ourboros 是 rclone 的 Web UI：托管或连接 rclone RC，在浏览器里浏览 remote、管理传输。服务是一个 Go 进程，纯 HTTP 服务，适合浏览器访问与 Docker / NAS 部署，全平台交叉编译（Windows / macOS / Linux，arm64 + amd64）。
+Ourboros 是 rclone 的 Web UI：托管或连接 rclone RC，在浏览器里浏览 remote、管理传输。服务是一个 Go 进程，纯 HTTP 服务，适合浏览器访问与 Docker / NAS 部署；发布物是 Docker 镜像（linux/amd64 + linux/arm64，内置经 SHA256 校验的官方 rclone），不提供二进制包。
 
 ## 开发
 
 工具链：Go 1.26、Node 24（见 `mise.toml`）。
 
 ```bash
-# 浏览器开发：Go API(8080) + Vite(1420) 并行
-task dev:server
+# 浏览器开发：先装前端依赖，Go API(8080) 就绪后起 Vite(1420)，并行运行
+dekit up      # 后台启动；dekit 开 TUI，dekit ls 看状态，dekit down 停止
 ```
 
-浏览器开发打开 `http://127.0.0.1:1420`（Vite 会把 `/api` 和 `/health` 代理到 8080）。
+浏览器开发打开 `http://127.0.0.1:1420`（Vite 会把 `/api` 和 `/health` 代理到 8080）。开发进程编排见 `dekit.yaml`。
 
 只跑 API：
 
@@ -32,7 +32,7 @@ go run ./cmd/ourboros server --webui ./frontend/dist
 OURBOROS_TOKEN=your-token docker compose -f docker-compose.dev.yml up
 ```
 
-服务绑定 `0.0.0.0`（端口映射需要），因此必须配置 token：浏览器首次打开时在令牌输入门里粘贴同一个值。宿主机上配合 `task dev:web` 即可在浏览器里开发、后端跑在容器里；容器内没有 rclone 时服务照常启动，rclone 相关操作返回未就绪状态。
+服务绑定 `0.0.0.0`（端口映射需要），因此必须配置 token：浏览器首次打开时在令牌输入门里粘贴同一个值。宿主机上配合 `cd frontend && npm run dev` 即可在浏览器里开发、后端跑在容器里；容器内没有 rclone 时服务照常启动，rclone 相关操作返回未就绪状态。
 
 发布镜像由 GitHub Actions 构建：`.github/workflows/release.docker.yml` 在 tag 推送（`v*`）或手动触发时先跑 Go 与前端检查，再编译前端与 Go 服务（tag 里的版本号通过 `-ldflags -X` 注入，`ourboros version` 与 `/api/system/info` 都读它）、从官网 `downloads.rclone.org` 下载 rclone 并用同目录的 `SHA256SUMS` 校验，再推送 `ghcr.io/gsxhnd/ourboros`（`linux/amd64` + `linux/arm64`）；tag 推送成功后还会建一条 GitHub Release，正文自动生成并附上 `docker pull` 坐标。根目录 `Dockerfile` 不做任何编译，只把 `dist/` 下的产物装进镜像：
 
@@ -88,5 +88,5 @@ rclone RC 只绑在 `127.0.0.1` 上，由 Ourboros 代理 `/api/rc/*`，浏览�
 
 ```bash
 go test ./internal/... ./cmd/ourboros
-cd frontend && npm run typecheck && npm run lint && npm run build
+cd frontend && npm run check   # typecheck + lint + format:check + test + build
 ```
