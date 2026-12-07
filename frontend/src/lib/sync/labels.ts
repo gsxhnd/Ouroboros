@@ -24,7 +24,28 @@ export function operationLabel(
   }
 }
 
-/** 计划徽标文案：手动 / 预设 / cron。 */
+/** 两位数补零：分钟 / 小时显示用。 */
+function pad2(value: number): string {
+  return String(value).padStart(2, "0")
+}
+
+/** 单次计划时刻的显示：本地时区 YYYY-MM-DD HH:mm；非法时原样展示。 */
+function formatOnceAt(at: string | undefined): string {
+  if (!at) {
+    return ""
+  }
+  const parsed = new Date(at)
+  if (Number.isNaN(parsed.getTime())) {
+    return at
+  }
+  return [
+    `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`,
+    `${pad2(parsed.getHours())}:${pad2(parsed.getMinutes())}`,
+  ].join(" ")
+}
+
+/** 计划徽标文案：手动 / 预设（含时间细节）/ cron。
+ * 时间细节缺失时回退到历史默认值，与后端 CronExpression 的展开一致。 */
 export function scheduleLabel(
   task: Pick<SyncTask, "schedule">,
   t: (key: string) => string
@@ -36,13 +57,28 @@ export function scheduleLabel(
   if (schedule.mode === "cron") {
     return `${t("sync.scheduleCron")} · ${schedule.cron ?? ""}`
   }
+  const second = schedule.second ?? 0
+  const minute = pad2(schedule.minute ?? 0)
+  // 秒为 0（绝大多数场景）时省略，保持徽标紧凑。
+  const time =
+    `${pad2(schedule.hour ?? 0)}:${minute}` +
+    (second > 0 ? `:${pad2(second)}` : "")
+  if (schedule.mode === "once") {
+    return t("sync.scheduleOnceAt").replace("{at}", formatOnceAt(schedule.at))
+  }
   switch (schedule.preset) {
     case "hourly":
-      return t("sync.scheduleHourly")
+      return t("sync.scheduleHourlyAt").replace("{minute}", minute)
     case "weekly":
-      return t("sync.scheduleWeekly")
+      return t("sync.scheduleWeeklyAt")
+        .replace("{weekday}", t(`sync.weekday${schedule.weekday ?? 0}`))
+        .replace("{time}", time)
+    case "monthly":
+      return t("sync.scheduleMonthlyAt")
+        .replace("{day}", String(schedule.month_day ?? 1))
+        .replace("{time}", time)
     default:
-      return t("sync.scheduleDaily")
+      return t("sync.scheduleDailyAt").replace("{time}", time)
   }
 }
 

@@ -8,6 +8,7 @@ import {
   initialFormFor,
   linesToPatterns,
   patternsToLines,
+  schedulePayload,
   tuningPayload,
 } from "./task-form-model.ts"
 
@@ -169,4 +170,220 @@ test("initialFormFor prefills tuning overrides from the task", () => {
   assert.equal(form.maxDelete, "50")
   assert.equal(form.immutable, true)
   assert.equal(form.sizeOnly, false)
+})
+
+test("schedulePayload expands each preset into time details", () => {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+  const base = {
+    cron: "",
+    scheduleSecond: "0",
+    scheduleMinute: "0",
+    scheduleHour: "0",
+    scheduleWeekday: "0",
+    scheduleMonthDay: "1",
+    scheduleDate: "",
+  }
+  assert.deepEqual(
+    schedulePayload({
+      ...base,
+      schedule: "hourly",
+      scheduleMinute: "30",
+      scheduleSecond: "45",
+    }),
+    {
+      mode: "preset",
+      preset: "hourly",
+      second: 45,
+      minute: 30,
+      timezone: tz,
+      enabled: true,
+    }
+  )
+  assert.deepEqual(
+    schedulePayload({
+      ...base,
+      schedule: "daily",
+      scheduleHour: "8",
+      scheduleMinute: "30",
+    }),
+    {
+      mode: "preset",
+      preset: "daily",
+      second: 0,
+      minute: 30,
+      hour: 8,
+      timezone: tz,
+      enabled: true,
+    }
+  )
+  assert.deepEqual(
+    schedulePayload({
+      ...base,
+      schedule: "weekly",
+      scheduleHour: "9",
+      scheduleMinute: "5",
+      scheduleWeekday: "1",
+    }),
+    {
+      mode: "preset",
+      preset: "weekly",
+      second: 0,
+      minute: 5,
+      hour: 9,
+      weekday: 1,
+      timezone: tz,
+      enabled: true,
+    }
+  )
+  assert.deepEqual(
+    schedulePayload({
+      ...base,
+      schedule: "monthly",
+      scheduleHour: "23",
+      scheduleMinute: "59",
+      scheduleMonthDay: "28",
+    }),
+    {
+      mode: "preset",
+      preset: "monthly",
+      second: 0,
+      minute: 59,
+      hour: 23,
+      month_day: 28,
+      timezone: tz,
+      enabled: true,
+    }
+  )
+})
+
+test("schedulePayload builds an absolute instant for once schedules", () => {
+  const base = {
+    cron: "",
+    scheduleSecond: "0",
+    scheduleMinute: "0",
+    scheduleHour: "0",
+    scheduleWeekday: "0",
+    scheduleMonthDay: "1",
+    scheduleDate: "",
+  }
+  const payload = schedulePayload({
+    ...base,
+    schedule: "once",
+    scheduleDate: "2027-03-01",
+    scheduleHour: "8",
+    scheduleMinute: "30",
+  })
+  assert.equal(payload.mode, "once")
+  assert.equal(payload.enabled, true)
+  // 本地时区的 2027-03-01 08:30 —— 断言用日期分量而不是完整字符串。
+  const at = new Date(payload.at ?? "")
+  assert.equal(at.getFullYear(), 2027)
+  assert.equal(at.getMonth(), 2)
+  assert.equal(at.getDate(), 1)
+  assert.equal(at.getHours(), 8)
+  assert.equal(at.getMinutes(), 30)
+  // 非法日期不发 at，由弹窗的提交门槛拦截。
+  const bad = schedulePayload({
+    ...base,
+    schedule: "once",
+    scheduleDate: "bogus",
+  })
+  assert.equal(bad.at, undefined)
+})
+
+test("schedulePayload keeps cron and manual untouched", () => {
+  const base = {
+    cron: "",
+    scheduleSecond: "0",
+    scheduleMinute: "0",
+    scheduleHour: "0",
+    scheduleWeekday: "0",
+    scheduleMonthDay: "1",
+    scheduleDate: "",
+  }
+  assert.deepEqual(
+    schedulePayload({ ...base, schedule: "cron", cron: " 0 3 * * 1 " }),
+    {
+      // 与旧实现一致：scheduleFor("manual") 自带 preset: "daily"，cron 覆盖 mode。
+      mode: "cron",
+      preset: "daily",
+      cron: "0 3 * * 1",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      enabled: true,
+    } as never
+  )
+  assert.equal(
+    schedulePayload({ ...base, schedule: "manual", cron: "" }).enabled,
+    false
+  )
+})
+
+test("schedulePayload falls back on malformed values instead of sending them", () => {
+  const base = {
+    cron: "",
+    scheduleSecond: "0",
+    scheduleMinute: "0",
+    scheduleHour: "0",
+    scheduleWeekday: "0",
+    scheduleMonthDay: "1",
+    scheduleDate: "",
+  }
+  const payload = schedulePayload({
+    ...base,
+    schedule: "monthly",
+    scheduleHour: "bogus",
+    scheduleMonthDay: "bogus",
+  })
+  assert.deepEqual(payload, {
+    mode: "preset",
+    preset: "monthly",
+    second: 0,
+    minute: 0,
+    hour: 0,
+    month_day: 1,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    enabled: true,
+  } as never)
+})
+
+test("initialFormFor prefills schedule time details from the task", () => {
+  const task = {
+    name: "timed",
+    operation: "copy",
+    source: { kind: "local", path: "/a" },
+    target: { kind: "local", path: "/b" },
+    schedule: {
+      mode: "preset",
+      preset: "monthly",
+      second: 45,
+      minute: 30,
+      hour: 8,
+      month_day: 15,
+      timezone: "UTC",
+      enabled: true,
+    },
+    enabled: true,
+    destructive: false,
+    impact: "",
+  } as unknown as SyncTask
+  const form = initialFormFor(task)
+  assert.equal(form.schedule, "monthly")
+  assert.equal(form.scheduleSecond, "45")
+  assert.equal(form.scheduleMinute, "30")
+  assert.equal(form.scheduleHour, "8")
+  assert.equal(form.scheduleMonthDay, "15")
+  // 缺失字段回退到与后端一致的历史默认值。
+  const legacy = initialFormFor({
+    ...task,
+    schedule: {
+      mode: "preset",
+      preset: "weekly",
+      timezone: "UTC",
+      enabled: true,
+    },
+  } as unknown as SyncTask)
+  assert.equal(legacy.scheduleMinute, "0")
+  assert.equal(legacy.scheduleHour, "0")
+  assert.equal(legacy.scheduleWeekday, "0")
+  assert.equal(legacy.scheduleMonthDay, "1")
 })

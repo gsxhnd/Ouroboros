@@ -191,6 +191,14 @@ export type SyncConfig = {
     mode: string
     preset?: string
     cron?: string
+    /** preset 时间细节，均可选：second/minute 对 hourly，其余对 daily/weekly/monthly。 */
+    second?: number
+    minute?: number
+    hour?: number
+    weekday?: number
+    month_day?: number
+    /** once 模式的执行时刻（RFC3339 绝对时间）。 */
+    at?: string
     timezone: string
     enabled: boolean
   }
@@ -242,6 +250,14 @@ export type SyncTask = {
     mode: string
     preset?: string
     cron?: string
+    /** preset 时间细节，均可选：second/minute 对 hourly，其余对 daily/weekly/monthly。 */
+    second?: number
+    minute?: number
+    hour?: number
+    weekday?: number
+    month_day?: number
+    /** once 模式的执行时刻（RFC3339 绝对时间）。 */
+    at?: string
     timezone: string
     enabled: boolean
   }

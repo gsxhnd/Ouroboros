@@ -100,3 +100,29 @@ func TestTickContinuesPastBrokenUnit(t *testing.T) {
 		t.Fatal("healthy edge did not get its next run computed; the broken edge still blocks the tick")
 	}
 }
+
+func TestNextRunOnce(t *testing.T) {
+	future := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	past := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	from := time.Date(2026, 9, 9, 10, 15, 0, 0, time.UTC)
+
+	next, err := NextRunAt(workspace.Schedule{Mode: workspace.ModeOnce, At: &future, Timezone: "UTC", Enabled: true}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next == nil || !next.Equal(future) {
+		t.Fatalf("next %v, want %v", next, future)
+	}
+
+	next, err = NextRunAt(workspace.Schedule{Mode: workspace.ModeOnce, At: &past, Timezone: "UTC", Enabled: true}, from)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next != nil {
+		t.Fatalf("past once should not schedule, got %v", next)
+	}
+
+	if _, err = NextRunAt(workspace.Schedule{Mode: workspace.ModeOnce, Timezone: "UTC", Enabled: true}, from); err == nil {
+		t.Fatal("once without a time should error")
+	}
+}

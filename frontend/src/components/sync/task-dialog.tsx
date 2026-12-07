@@ -34,6 +34,7 @@ import {
   filtersPayload,
   initialFormFor,
   linesToPatterns,
+  onceAtDate,
   schedulePayload,
   tuningPayload,
   valueToEndpoint,
@@ -89,9 +90,34 @@ function TaskForm({
   const patchTask = useSyncStore((state) => state.patchTask)
   const [form, setForm] = useState<FormState>(() => initialFormFor(task))
   const [submitting, setSubmitting] = useState(false)
+  // 用户改过的字段：校验标红只对这些字段生效，弹窗刚打开时表单为空，
+  // 不该满屏报错（其他字段还没轮到用户操作）。
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  // 「单次时刻已过期」只能在提交时判定（Date.now 不可在渲染期调用），
+  // 改动日期/时分后清除，等下次提交再判。
+  const [scheduleAtPast, setScheduleAtPast] = useState(false)
 
-  const update = (patch: Partial<FormState>) =>
+  const update = (patch: Partial<FormState>) => {
     setForm((current) => ({ ...current, ...patch }))
+    if (
+      "scheduleDate" in patch ||
+      "scheduleHour" in patch ||
+      "scheduleMinute" in patch
+    ) {
+      setScheduleAtPast(false)
+    }
+    setTouched((current) => {
+      const merged = { ...current }
+      let changed = false
+      for (const key of Object.keys(patch)) {
+        if (!merged[key]) {
+          merged[key] = true
+          changed = true
+        }
+      }
+      return changed ? merged : current
+    })
+  }
 
   // 高级选项折叠加号：过滤规则数 + 运行参数覆盖项数，>0 时在标题上展示。
   const advancedCount = useMemo(() => {
@@ -124,29 +150,47 @@ function TaskForm({
     [form]
   )
 
-  // 逐项校验：错误既出现在字段下方，也在底部汇总第一条，避免「按钮灰色但不知道为什么」。
-  const nameInvalid = form.name.trim() === ""
-  const sourceInvalid = !endpointValid(form.source)
-  const targetInvalid = !endpointValid(form.target)
-  const cronInvalid = form.schedule === "cron" && form.cron.trim() === ""
+  // 逐项校验分两层：valid 用原始值决定按钮可用性；错误提示（字段标红 +
+  // 底部汇总）只在该字段被改过之后出现，避免弹窗刚打开就满屏报错。
+  const nameEmpty = form.name.trim() === ""
+  const sourceBroken = !endpointValid(form.source)
+  const targetBroken = !endpointValid(form.target)
+  const cronMissing = form.schedule === "cron" && form.cron.trim() === ""
   const filtersInvalid = form.mode === "two_way" && hasFilters
+  const scheduleAtMissing =
+    form.schedule === "once" && onceAtDate(form) === null
+  const nameInvalid = nameEmpty && Boolean(touched.name)
+  const sourceInvalid = sourceBroken && Boolean(touched.source)
+  const targetInvalid = targetBroken && Boolean(touched.target)
+  const cronInvalid = cronMissing && Boolean(touched.cron)
+  const scheduleAtInvalid = scheduleAtMissing && Boolean(touched.scheduleDate)
+  const scheduleAtShown = scheduleAtInvalid || scheduleAtPast
   const valid =
-    !nameInvalid &&
-    !sourceInvalid &&
-    !targetInvalid &&
-    !cronInvalid &&
-    !filtersInvalid
+    !nameEmpty &&
+    !sourceBroken &&
+    !targetBroken &&
+    !cronMissing &&
+    !filtersInvalid &&
+    !scheduleAtMissing
 
   const errors = [
     nameInvalid ? t("sync.nameRequired") : null,
     sourceInvalid ? `${t("sync.source")}：${t("sync.endpointInvalid")}` : null,
     targetInvalid ? `${t("sync.target")}：${t("sync.endpointInvalid")}` : null,
     cronInvalid ? t("sync.cronRequired") : null,
+    scheduleAtInvalid || scheduleAtPast ? t("sync.scheduleAtFuture") : null,
     filtersInvalid ? t("sync.filtersBisyncHint") : null,
   ].filter((error): error is string => error !== null)
 
   const submit = async () => {
     if (!valid || submitting) {
+      return
+    }
+    if (
+      form.schedule === "once" &&
+      (onceAtDate(form)?.getTime() ?? 0) <= Date.now()
+    ) {
+      setScheduleAtPast(true)
       return
     }
     setSubmitting(true)
@@ -162,7 +206,7 @@ function TaskForm({
       filters: filtersPayload(form),
       tuning: tuningPayload(form),
       checksum: form.checksum,
-      schedule: schedulePayload(form.schedule, form.cron),
+      schedule: schedulePayload(form),
       enabled: form.enabled,
     }
     const result = task
@@ -182,11 +226,56 @@ function TaskForm({
 
   const scheduleOptions = [
     { value: "manual" as const, label: t("sync.scheduleManual") },
+    { value: "once" as const, label: t("sync.scheduleOnce") },
     { value: "hourly" as const, label: t("sync.scheduleHourly") },
     { value: "daily" as const, label: t("sync.scheduleDaily") },
     { value: "weekly" as const, label: t("sync.scheduleWeekly") },
+    { value: "monthly" as const, label: t("sync.scheduleMonthly") },
     { value: "cron" as const, label: t("sync.scheduleCron") },
   ]
+  // hourly 的分钟下拉（0-59）与 monthly 的日期下拉（1-28）：值域固定，
+  // 用下拉框而不是自由输入，避免把非法值送到后端。
+  const minuteOptions = useMemo(
+    () =>
+      Array.from({ length: 60 }, (_, value) => ({
+        value: String(value),
+        label: String(value).padStart(2, "0"),
+      })),
+    []
+  )
+  const monthDayOptions = useMemo(
+    () =>
+      Array.from({ length: 28 }, (_, index) => ({
+        value: String(index + 1),
+        label: String(index + 1),
+      })),
+    []
+  )
+  // 小时 / 秒下拉：与分钟一样用固定值域的选项，避免自由输入把非法值送到后端。
+  const hourOptions = useMemo(
+    () =>
+      Array.from({ length: 24 }, (_, value) => ({
+        value: String(value),
+        label: String(value).padStart(2, "0"),
+      })),
+    []
+  )
+  const secondOptions = useMemo(
+    () =>
+      Array.from({ length: 60 }, (_, value) => ({
+        value: String(value),
+        label: String(value).padStart(2, "0"),
+      })),
+    []
+  )
+  const weekdayOptions = useMemo(
+    () =>
+      [0, 1, 2, 3, 4, 5, 6].map((value) => ({
+        value: String(value),
+        label: t(`sync.weekday${value}`),
+      })),
+    [t]
+  )
 
   return (
     <>
@@ -366,6 +455,97 @@ function TaskForm({
                   </div>
                 ) : null}
               </div>
+              {form.schedule === "once" ? (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="flex flex-col gap-1.5">
+                    <Label htmlFor="sync-schedule-date">
+                      {t("sync.scheduleDate")}
+                    </Label>
+                    <Input
+                      id="sync-schedule-date"
+                      type="date"
+                      className={cn(scheduleAtShown && "border-destructive")}
+                      value={form.scheduleDate}
+                      onChange={(event) =>
+                        update({ scheduleDate: event.target.value })
+                      }
+                    />
+                    {scheduleAtShown ? (
+                      <p className="text-[11px] text-destructive">
+                        {t("sync.scheduleAtFuture")}
+                      </p>
+                    ) : null}
+                  </div>
+                  <SelectField<string>
+                    label={t("sync.scheduleHour")}
+                    value={form.scheduleHour}
+                    options={hourOptions}
+                    onChange={(value) => update({ scheduleHour: value })}
+                  />
+                  <SelectField<string>
+                    label={t("sync.scheduleMinute")}
+                    value={form.scheduleMinute}
+                    options={minuteOptions}
+                    onChange={(value) => update({ scheduleMinute: value })}
+                  />
+                </div>
+              ) : null}
+              {form.schedule === "hourly" ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <SelectField<string>
+                    label={t("sync.scheduleMinute")}
+                    value={form.scheduleMinute}
+                    options={minuteOptions}
+                    onChange={(value) => update({ scheduleMinute: value })}
+                  />
+                  <SelectField<string>
+                    label={t("sync.scheduleSecond")}
+                    value={form.scheduleSecond}
+                    options={secondOptions}
+                    onChange={(value) => update({ scheduleSecond: value })}
+                  />
+                </div>
+              ) : null}
+              {form.schedule === "daily" ||
+              form.schedule === "weekly" ||
+              form.schedule === "monthly" ? (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <SelectField<string>
+                    label={t("sync.scheduleHour")}
+                    value={form.scheduleHour}
+                    options={hourOptions}
+                    onChange={(value) => update({ scheduleHour: value })}
+                  />
+                  <SelectField<string>
+                    label={t("sync.scheduleMinute")}
+                    value={form.scheduleMinute}
+                    options={minuteOptions}
+                    onChange={(value) => update({ scheduleMinute: value })}
+                  />
+                  <SelectField<string>
+                    label={t("sync.scheduleSecond")}
+                    value={form.scheduleSecond}
+                    options={secondOptions}
+                    onChange={(value) => update({ scheduleSecond: value })}
+                  />
+                  {form.schedule === "weekly" ? (
+                    <SelectField<string>
+                      label={t("sync.scheduleWeekday")}
+                      value={form.scheduleWeekday}
+                      options={weekdayOptions}
+                      onChange={(value) => update({ scheduleWeekday: value })}
+                    />
+                  ) : null}
+                  {form.schedule === "monthly" ? (
+                    <SelectField<string>
+                      label={t("sync.scheduleMonthDay")}
+                      value={form.scheduleMonthDay}
+                      options={monthDayOptions}
+                      onChange={(value) => update({ scheduleMonthDay: value })}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
               <SwitchField
                 label={t("sync.enabled")}
                 checked={form.enabled}

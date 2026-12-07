@@ -81,6 +81,21 @@ func (s *Store) SetNextRun(runID string, nextRun *time.Time) error {
 	return persist.AtomicWriteJSON(s.path, s.doc)
 }
 
+// DisableSchedule 停用一个同步计划的调度并清掉 next_run：单次计划触发后
+// 由调度器调用，避免下个 tick 再次命中同一时刻。
+func (s *Store) DisableSchedule(runID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if edge := s.doc.Edge(runID); edge != nil && edge.Sync != nil {
+		edge.Sync.Schedule.Enabled = false
+		edge.Sync.NextRun = nil
+	} else {
+		return nil
+	}
+	s.doc.UpdatedAt = time.Now().UTC()
+	return persist.AtomicWriteJSON(s.path, s.doc)
+}
+
 func (s *Store) mutate(expected uint64, remotes []string, remotesKnown bool, mutate func(*Document) error) (Document, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

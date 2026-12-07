@@ -111,6 +111,13 @@ func runDue(ws *workspace.Store, jobStore *jobs.Store, unit runUnit) error {
 		slog.Warn("scheduled run failed to start", "id", unit.id, "err", err)
 		return nil
 	}
+	// 单次计划触发即完成：停用计划并清掉 next_run，避免下个 tick 再次命中。
+	if unit.schedule.Mode == workspace.ModeOnce {
+		if err := ws.DisableSchedule(unit.id); err != nil {
+			slog.Warn("scheduled once run finished but disabling the schedule failed", "id", unit.id, "err", err)
+		}
+		return nil
+	}
 	computed, err := NextRunAt(unit.schedule, time.Now().UTC())
 	if err != nil || computed == nil {
 		slog.Warn("scheduled run finished but next occurrence could not be computed; backing off one hour", "id", unit.id, "err", err)
@@ -123,6 +130,17 @@ func runDue(ws *workspace.Store, jobStore *jobs.Store, unit runUnit) error {
 func NextRunAt(schedule workspace.Schedule, from time.Time) (*time.Time, error) {
 	if !schedule.Enabled {
 		return nil, nil
+	}
+	// 单次计划：到点即触发，时刻已过则不再调度。
+	if schedule.Mode == workspace.ModeOnce {
+		if schedule.At == nil {
+			return nil, core.InvalidRequest("once schedule requires a time")
+		}
+		if schedule.At.Before(from) {
+			return nil, nil
+		}
+		at := schedule.At.UTC()
+		return &at, nil
 	}
 	expression, err := schedule.CronExpression()
 	if err != nil {

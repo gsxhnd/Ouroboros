@@ -107,6 +107,19 @@ function MountForm({
   )
   const valid = Object.keys(errors).length === 0
 
+  // 校验错误只在该字段被改过之后才显示：弹窗刚打开时表单为空，不该满屏报错。
+  const [touched, setTouched] = useState<
+    Partial<Record<"name" | "remotePath" | "localPath", boolean>>
+  >({})
+  const touch = (key: "name" | "remotePath" | "localPath") =>
+    setTouched((current) =>
+      current[key] ? current : { ...current, [key]: true }
+    )
+  const shown = (key: "name" | "remotePath" | "localPath") =>
+    touched[key] ? errors[key] : undefined
+  // remote 的门控复用 remoteTouched：跟随第一个 remote 的自动填充不算用户操作。
+  const remoteError = remoteTouched ? errors.remote : undefined
+
   const remoteChoices = useMemo(() => remoteOptions(remotes), [remotes])
   const favorites = useMemo(
     () => localStorageOptions(nodes, homeDir),
@@ -166,10 +179,13 @@ function MountForm({
             value={name}
             maxLength={100}
             placeholder={t("mounts.namePlaceholder")}
-            aria-invalid={Boolean(errors.name)}
-            onChange={(event) => setName(event.target.value)}
+            aria-invalid={Boolean(shown("name"))}
+            onChange={(event) => {
+              touch("name")
+              setName(event.target.value)
+            }}
           />
-          {fieldError(errors.name)}
+          {fieldError(shown("name"))}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
@@ -203,7 +219,7 @@ function MountForm({
                 value={effectiveRemote}
                 options={remoteChoices}
                 placeholder={t("sync.remoteSelect")}
-                invalid={Boolean(errors.remote)}
+                invalid={Boolean(remoteError)}
                 onChange={chooseRemote}
               />
             ) : (
@@ -213,7 +229,7 @@ function MountForm({
                   id="mount-remote"
                   value={effectiveRemote}
                   placeholder={t("mounts.remoteNamePlaceholder")}
-                  aria-invalid={Boolean(errors.remote)}
+                  aria-invalid={Boolean(remoteError)}
                   onChange={(event) => chooseRemote(event.target.value)}
                 />
                 <p className="text-[11px] leading-snug text-muted-foreground">
@@ -221,7 +237,7 @@ function MountForm({
                 </p>
               </div>
             )}
-            {fieldError(errors.remote)}
+            {fieldError(remoteError)}
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="mount-remote-path">
@@ -232,11 +248,14 @@ function MountForm({
                 className="font-mono"
                 value={remotePath}
                 placeholder={t("sync.remotePathPlaceholder")}
-                aria-invalid={Boolean(errors.remotePath)}
-                onChange={(event) => setRemotePath(event.target.value)}
+                aria-invalid={Boolean(shown("remotePath"))}
+                onChange={(event) => {
+                  touch("remotePath")
+                  setRemotePath(event.target.value)
+                }}
               />
-              {errors.remotePath ? (
-                fieldError(errors.remotePath)
+              {shown("remotePath") ? (
+                fieldError(shown("remotePath"))
               ) : (
                 <p className="text-[11px] leading-snug text-muted-foreground">
                   {t("mounts.remotePathHint")}
@@ -280,8 +299,11 @@ function MountForm({
                   : t("mounts.localSelectEmpty")
               }
               disabled={localChoices.length === 0}
-              invalid={Boolean(errors.localPath)}
-              onChange={setLocalPath}
+              invalid={Boolean(shown("localPath"))}
+              onChange={(value) => {
+                touch("localPath")
+                setLocalPath(value)
+              }}
             />
 
             <div className="flex flex-col gap-1.5">
@@ -290,13 +312,16 @@ function MountForm({
                 id="mount-target"
                 ariaLabel={t("mounts.target")}
                 className="font-mono"
-                invalid={Boolean(errors.localPath)}
+                invalid={Boolean(shown("localPath"))}
                 value={localPath}
                 placeholder={t("sync.localPathPlaceholder")}
-                onChange={setLocalPath}
+                onChange={(value) => {
+                  touch("localPath")
+                  setLocalPath(value)
+                }}
               />
-              {errors.localPath ? (
-                fieldError(errors.localPath)
+              {shown("localPath") ? (
+                fieldError(shown("localPath"))
               ) : (
                 <p className="text-[11px] leading-snug text-muted-foreground">
                   {t("mounts.localPathHint")}

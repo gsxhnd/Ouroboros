@@ -55,16 +55,98 @@ test("scheduleLabel distinguishes manual, cron and presets", () => {
   )
   assert.equal(
     at({ enabled: true, mode: "preset", preset: "hourly" }),
-    "sync.scheduleHourly"
+    "sync.scheduleHourlyAt"
   )
   assert.equal(
     at({ enabled: true, mode: "preset", preset: "weekly" }),
-    "sync.scheduleWeekly"
+    "sync.scheduleWeeklyAt"
+  )
+  assert.equal(
+    at({ enabled: true, mode: "preset", preset: "monthly" }),
+    "sync.scheduleMonthlyAt"
   )
   assert.equal(
     at({ enabled: true, mode: "preset", preset: "daily" }),
-    "sync.scheduleDaily"
+    "sync.scheduleDailyAt"
   )
+  assert.equal(
+    at({ enabled: true, mode: "once", at: "2027-03-01T00:30:00Z" }),
+    "sync.scheduleOnceAt"
+  )
+})
+
+test("scheduleLabel renders time details and falls back to legacy defaults", () => {
+  // 模板 t：返回带占位符的原文，验证替换逻辑。
+  const templateT = (key: string) =>
+    ({
+      "sync.scheduleHourlyAt": "Hourly · :{minute}",
+      "sync.scheduleDailyAt": "Daily · {time}",
+      "sync.scheduleWeeklyAt": "Weekly · {weekday} {time}",
+      "sync.scheduleMonthlyAt": "Monthly · day {day} · {time}",
+      "sync.scheduleOnceAt": "Once · {at}",
+      "sync.weekday0": "Sun",
+      "sync.weekday1": "Mon",
+    })[key] ?? key
+  const at = (schedule: unknown) =>
+    scheduleLabel({ schedule } as Pick<SyncTask, "schedule">, templateT)
+  assert.equal(
+    at({ enabled: true, mode: "preset", preset: "hourly", minute: 30 }),
+    "Hourly · :30"
+  )
+  assert.equal(
+    at({ enabled: true, mode: "preset", preset: "daily", hour: 8, minute: 5 }),
+    "Daily · 08:05"
+  )
+  // 秒非 0 时显示到秒；秒为 0（默认）省略。
+  assert.equal(
+    at({
+      enabled: true,
+      mode: "preset",
+      preset: "daily",
+      hour: 8,
+      minute: 5,
+      second: 45,
+    }),
+    "Daily · 08:05:45"
+  )
+  assert.equal(
+    at({
+      enabled: true,
+      mode: "preset",
+      preset: "weekly",
+      hour: 8,
+      minute: 30,
+      weekday: 1,
+    }),
+    "Weekly · Mon 08:30"
+  )
+  assert.equal(
+    at({
+      enabled: true,
+      mode: "preset",
+      preset: "monthly",
+      hour: 8,
+      minute: 30,
+      month_day: 15,
+    }),
+    "Monthly · day 15 · 08:30"
+  )
+  // 旧文档没有细节字段：回退到与后端一致的历史默认值。
+  assert.equal(
+    at({ enabled: true, mode: "preset", preset: "weekly" }),
+    "Weekly · Sun 00:00"
+  )
+  assert.equal(
+    at({ enabled: true, mode: "preset", preset: "monthly" }),
+    "Monthly · day 1 · 00:00"
+  )
+  // 单次计划：显示本地时区的 YYYY-MM-DD HH:mm。
+  assert.match(
+    at({ enabled: true, mode: "once", at: "2027-03-01T00:30:00Z" }),
+    /^Once · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/
+  )
+  // 非法的 at 原样展示。
+  assert.equal(at({ enabled: true, mode: "once", at: "bogus" }), "Once · bogus")
 })
 
 test("bisyncNeedsResync is true only for a two-way task that has not succeeded yet", () => {

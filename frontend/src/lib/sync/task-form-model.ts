@@ -1,7 +1,12 @@
 import { isLocalPath } from "../paths.ts"
 import type { SyncTask, SyncTuning, TaskEndpoint } from "@/lib/types"
 
-export type SchedulePreset = "manual" | "hourly" | "daily" | "weekly"
+export type SchedulePreset =
+  | "manual"
+  | "hourly"
+  | "daily"
+  | "weekly"
+  | "monthly"
 
 /** 用户本地时区；后端 schedule 支持任意 IANA 时区，不必硬编码 UTC。 */
 const LOCAL_TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
@@ -18,7 +23,7 @@ export function scheduleFor(preset: SchedulePreset) {
 
 export type Mode = "one_way" | "two_way"
 export type OneWayOperation = "copy" | "move" | "sync"
-export type ScheduleChoice = SchedulePreset | "cron"
+export type ScheduleChoice = SchedulePreset | "once" | "cron"
 
 export type EndpointValue = {
   kind: "local" | "remote"
@@ -49,6 +54,18 @@ export type FormState = {
   /** 「高级选项」折叠区是否展开：不入后端，纯表单状态。 */
   advancedOpen: boolean
   schedule: ScheduleChoice
+  /** 秒（hourly/daily/weekly/monthly），0-59。 */
+  scheduleSecond: string
+  /** 每小时的第几分钟（hourly 与 daily/weekly/monthly 共用）。 */
+  scheduleMinute: string
+  /** 几点（daily/weekly/monthly），0-23。 */
+  scheduleHour: string
+  /** 每周的星期几（weekly），0=周日。 */
+  scheduleWeekday: string
+  /** 每月的几号（monthly），1-28。 */
+  scheduleMonthDay: string
+  /** 单次执行的日期（once），YYYY-MM-DD。 */
+  scheduleDate: string
   cron: string
   enabled: boolean
 }
@@ -172,6 +189,12 @@ export function initialFormFor(task: SyncTask | null): FormState {
       immutable: false,
       advancedOpen: false,
       schedule: "manual",
+      scheduleSecond: "0",
+      scheduleMinute: "0",
+      scheduleHour: "0",
+      scheduleWeekday: "0",
+      scheduleMonthDay: "1",
+      scheduleDate: "",
       cron: "",
       enabled: true,
     }
@@ -206,6 +229,12 @@ export function initialFormFor(task: SyncTask | null): FormState {
     immutable: task.tuning?.immutable ?? false,
     advancedOpen: false,
     schedule: choice,
+    scheduleSecond: String(schedule?.second ?? 0),
+    scheduleMinute: String(schedule?.minute ?? 0),
+    scheduleHour: String(schedule?.hour ?? 0),
+    scheduleWeekday: String(schedule?.weekday ?? 0),
+    scheduleMonthDay: String(schedule?.month_day ?? 1),
+    scheduleDate: onceAtLocalDate(schedule?.at),
     cron: schedule?.cron ?? "",
     enabled: task.enabled,
   }
@@ -228,21 +257,122 @@ export function valueToEndpoint(value: EndpointValue): TaskEndpoint {
     : { kind: "local", path: value.path }
 }
 
-export function schedulePayload(
-  choice: ScheduleChoice,
-  cron: string
-): {
+/** pad2: 0-59/0-23 的两位数显示，例如 7 -> "07"。 */
+function pad2(value: number): string {
+  return String(value).padStart(2, "0")
+}
+
+/** once 的 at（RFC3339）转本地日期输入值（YYYY-MM-DD）；非法返回空串。 */
+function onceAtLocalDate(at: string | undefined): string {
+  if (!at) {
+    return ""
+  }
+  const parsed = new Date(at)
+  if (Number.isNaN(parsed.getTime())) {
+    return ""
+  }
+  return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`
+}
+
+/** 把 once 的日期与时分拼成本地时刻；任一非法返回 null。 */
+export function onceAtDate(
+  form: Pick<
+    ScheduleFormDetail,
+    "scheduleDate" | "scheduleHour" | "scheduleMinute"
+  >
+): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.scheduleDate.trim())) {
+    return null
+  }
+  const parsed = new Date(
+    `${form.scheduleDate.trim()}T${pad2(Number(form.scheduleHour))}:${pad2(Number(form.scheduleMinute))}:00`
+  )
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+/** 解析下拉框给出的数字文本；非法时回退为 fallback。 */
+function parseScheduleInt(value: string, fallback: number): number {
+  const parsed = Number(value)
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback
+}
+
+export type ScheduleFormDetail = Pick<
+  FormState,
+  | "schedule"
+  | "cron"
+  | "scheduleSecond"
+  | "scheduleMinute"
+  | "scheduleHour"
+  | "scheduleWeekday"
+  | "scheduleMonthDay"
+  | "scheduleDate"
+>
+
+export function schedulePayload(form: ScheduleFormDetail): {
   mode: string
   preset?: string
   cron?: string
+  at?: string
+  second?: number
+  minute?: number
+  hour?: number
+  weekday?: number
+  month_day?: number
   timezone: string
   enabled: boolean
 } {
-  if (choice === "cron") {
-    const payload = scheduleFor("manual")
-    return { ...payload, mode: "cron", cron: cron.trim(), enabled: true }
+  if (form.schedule === "cron") {
+    return {
+      ...scheduleFor("manual"),
+      mode: "cron",
+      cron: form.cron.trim(),
+      enabled: true,
+    }
   }
-  return scheduleFor(choice)
+  if (form.schedule === "manual") {
+    return scheduleFor("manual")
+  }
+  if (form.schedule === "once") {
+    const at = onceAtDate(form)
+    return {
+      ...scheduleFor("manual"),
+      mode: "once",
+      at: at ? at.toISOString() : undefined,
+      enabled: true,
+    }
+  }
+  const base = {
+    mode: "preset",
+    timezone: LOCAL_TIMEZONE,
+    enabled: true,
+  }
+  const second = parseScheduleInt(form.scheduleSecond, 0)
+  const minute = parseScheduleInt(form.scheduleMinute, 0)
+  const hour = parseScheduleInt(form.scheduleHour, 0)
+  if (form.schedule === "hourly") {
+    return { ...base, preset: "hourly", second, minute }
+  }
+  if (form.schedule === "weekly") {
+    return {
+      ...base,
+      preset: "weekly",
+      second,
+      minute,
+      hour,
+      weekday: parseScheduleInt(form.scheduleWeekday, 0),
+    }
+  }
+  if (form.schedule === "monthly") {
+    return {
+      ...base,
+      preset: "monthly",
+      second,
+      minute,
+      hour,
+      month_day: parseScheduleInt(form.scheduleMonthDay, 1),
+    }
+  }
+  return { ...base, preset: "daily", second, minute, hour }
 }
 
 export function endpointValid(value: EndpointValue): boolean {
