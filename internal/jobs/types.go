@@ -32,6 +32,7 @@ func (s Status) Terminal() bool {
 type Progress struct {
 	Bytes      uint64   `json:"bytes"`
 	Transfers  uint64   `json:"transfers"`
+	Deletes    uint64   `json:"deletes"`
 	Checks     uint64   `json:"checks"`
 	Errors     uint64   `json:"errors"`
 	Percentage float64  `json:"percentage"`
@@ -39,8 +40,9 @@ type Progress struct {
 	ETASeconds *float64 `json:"eta_seconds"`
 }
 
-// LogEntry 是一次运行里单条失败传输的摘要，来自 rclone 的
-// core/transferred 统计，随终态快照写入执行历史。
+// LogEntry 是一次运行里的单条传输摘要，来自 rclone 的 core/transferred
+// 统计，随终态快照写入执行历史：普通运行只保留失败条目；预演运行保留
+// 计划中的传输/删除条目，供界面展示“哪些文件会同步到目标”。
 type LogEntry struct {
 	Name  string `json:"name"`
 	What  string `json:"what,omitempty"`
@@ -49,7 +51,8 @@ type LogEntry struct {
 }
 
 // maxRunLogEntries 限制单次运行保留的失败条目数：rclone 每组最多返回
-// 100 条完成传输，这里再截断，避免历史记录与 SSE 负载过大。
+// 100 条完成传输，这里再截断，避免历史记录与 SSE 负载过大。预演清单的
+// 上限在 poll.go 的 maxDryRunLogEntries 中单独定义。
 const maxRunLogEntries = 20
 
 type Snapshot struct {

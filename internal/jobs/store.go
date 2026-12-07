@@ -111,21 +111,23 @@ func (s *Store) fail(id, message string) {
 	_, _ = s.finish(id, edgeID, StatusFailed, &message, nil, nil)
 }
 
-// finish moves a job to a terminal state exactly once. Later calls (for example
-// a poller that observed the job finishing just after it was cancelled) return
-// the existing snapshot unchanged, so they cannot overwrite the final status or
-// release the edge lock now held by a newer job on the same edge.
-func (s *Store) finish(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (Snapshot, error) {
+// transition moves a job to a terminal state exactly once. Later calls (for
+// example a poller that observed the job finishing just after it was cancelled)
+// return the existing snapshot unchanged, so they cannot overwrite the final
+// status or release the edge lock now held by a newer job on the same edge.
+// changed reports whether this call performed the transition; callers decide
+// whether to persist and emit.
+func (s *Store) transition(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (snapshot Snapshot, changed bool, err error) {
 	s.mu.Lock()
 	record, ok := s.jobs[id]
 	if !ok {
 		s.mu.Unlock()
-		return Snapshot{}, core.NotFound("job " + id)
+		return Snapshot{}, false, core.NotFound("job " + id)
 	}
 	if record.snapshot.Status.Terminal() {
 		snapshot := record.snapshot
 		s.mu.Unlock()
-		return snapshot, nil
+		return snapshot, false, nil
 	}
 	delete(s.runningEdges, edgeID)
 	record.snapshot.Status = status
@@ -136,11 +138,24 @@ func (s *Store) finish(id, edgeID string, status Status, message *string, progre
 	if progress != nil {
 		record.snapshot.Progress = *progress
 	}
-	snapshot := record.snapshot
+	snapshot = record.snapshot
 	s.mu.Unlock()
 	s.pruneFinished()
 	s.reapplyBwLimit()
-	s.emit(snapshot)
+	return snapshot, true, nil
+}
+
+// finish transitions a job and publishes the terminal snapshot. It is used by
+// paths that do not persist a result (start failures, rclone disappearing,
+// cancel fallback); normal completion persists first through finishAndNotify.
+func (s *Store) finish(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (Snapshot, error) {
+	snapshot, changed, err := s.transition(id, edgeID, status, message, progress, log)
+	if err != nil {
+		return snapshot, err
+	}
+	if changed {
+		s.emit(snapshot)
+	}
 	return snapshot, nil
 }
 

@@ -40,6 +40,7 @@ const (
 type RunStats struct {
 	Bytes      uint64  `json:"bytes"`
 	Transfers  uint64  `json:"transfers"`
+	Deletes    uint64  `json:"deletes"`
 	Checks     uint64  `json:"checks"`
 	Errors     uint64  `json:"errors"`
 	Percentage float64 `json:"percentage"`

@@ -6,6 +6,10 @@ import (
 
 const pollInterval = 500 * time.Millisecond
 
+// maxDryRunLogEntries 限制预演变更列表的条数：rclone 每个分组只保留最近
+// 约 100 条已完成条目，这里与它对齐，避免快照与执行历史被超长清单撑大。
+const maxDryRunLogEntries = 100
+
 // pollUntilDone follows one rclone job until it reaches a terminal state,
 // publishing progress on every pass and handing the final snapshot to the
 // onFinish callback.
@@ -167,42 +171,74 @@ func (s *Store) complete(jobID, edgeID string, observed observation) {
 }
 
 func (s *Store) finishAndNotify(jobID, edgeID string, status Status, message *string, progress *Progress) {
-	// 收尾时从 rclone 抓一次本分组已完成传输里的失败条目作为运行日志；
-	// rclone 不可用时静默放弃，日志是增强信息不是关键路径。
-	entries := s.captureLog(jobID)
-	snapshot, err := s.finish(jobID, edgeID, status, message, progress, entries)
-	if err == nil {
-		s.notifyFinished(edgeID, snapshot)
+	s.mu.Lock()
+	dryRun := false
+	if record, ok := s.jobs[jobID]; ok {
+		dryRun = record.snapshot.DryRun
 	}
+	s.mu.Unlock()
+	// 收尾时从 rclone 抓一次本分组已完成的传输条目：普通运行只留失败项
+	// 作为运行日志，预演运行留全部会发生的变更（正式运行时改动的文件清单）。
+	// rclone 不可用时静默放弃，日志是增强信息不是关键路径。
+	entries := s.captureLog(jobID, dryRun)
+	snapshot, changed, err := s.transition(jobID, edgeID, status, message, progress, entries)
+	if err != nil || !changed {
+		return
+	}
+	// 先把终态交给调用方持久化（工作区最近结果、bbolt 执行历史、webhook），
+	// 再广播 SSE：订阅者收到终态后立刻回拉历史时，记录已经落盘，不会读到
+	// 旧的 running 行。
+	s.notifyFinished(edgeID, snapshot)
+	s.emit(snapshot)
 }
 
-// captureLog 把一次运行的失败传输摘要取回来（文件名、阶段、错误、大小），
-// 最多保留 maxRunLogEntries 条，只保留有错误信息的条目。
-func (s *Store) captureLog(group string) []LogEntry {
+// captureLog 把一次运行的传输条目取回来（文件名、阶段、错误、大小）。
+// 普通运行只保留有错误信息的条目（最多 maxRunLogEntries 条）；预演运行
+// 保留全部真正会发生的变更，作为“哪些文件会同步/删除”的预览。rclone 的
+// core/transferred 在预演时也会记录比较（checking）与计划中的传输/删除，
+// 其中无错误的 checking 表示文件已一致，不属于变更，需要剔除。
+func (s *Store) captureLog(group string, dryRun bool) []LogEntry {
 	response, err := s.rc.CallInternal(s.ctx, "core/transferred", map[string]any{"group": group})
 	if err != nil || !response.OK() {
 		return nil
 	}
 	raw, _ := response.Body["transferred"].([]any)
+	limit := maxRunLogEntries
+	if dryRun {
+		limit = maxDryRunLogEntries
+	}
 	entries := make([]LogEntry, 0, len(raw))
+	seen := map[string]struct{}{}
 	for _, item := range raw {
 		object, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
 		message, _ := object["error"].(string)
-		if message == "" {
-			continue
-		}
 		name, _ := object["name"].(string)
 		what, _ := object["what"].(string)
+		if name == "" {
+			continue
+		}
+		if message == "" {
+			if !dryRun || what == "checking" {
+				continue
+			}
+		}
+		if dryRun {
+			key := name + "\x00" + what
+			if _, exists := seen[key]; exists {
+				continue
+			}
+			seen[key] = struct{}{}
+		}
 		entries = append(entries, LogEntry{
 			Name:  name,
 			What:  what,
 			Error: message,
 			Size:  asUint(object["size"]),
 		})
-		if len(entries) >= maxRunLogEntries {
+		if len(entries) >= limit {
 			break
 		}
 	}

@@ -288,6 +288,7 @@ export type JobLocator = {
 export type JobProgress = {
   bytes: number
   transfers: number
+  deletes: number
   checks: number
   errors: number
   percentage: number
@@ -295,7 +296,8 @@ export type JobProgress = {
   eta_seconds: number | null
 }
 
-/** 一次运行里单条失败传输的摘要（来自 rclone core/transferred）。 */
+/** 一次运行里的单条传输摘要（rclone core/transferred）。普通运行只含失败
+ * 条目；预演运行含计划中的传输与删除条目，供展开详情时展示变更清单。 */
 export type RunLogEntry = {
   name: string
   what?: string
@@ -327,6 +329,7 @@ export type RunTrigger = "manual" | "scheduled"
 export type SyncRunStats = {
   bytes: number
   transfers: number
+  deletes: number
   checks: number
   errors: number
   percentage: number

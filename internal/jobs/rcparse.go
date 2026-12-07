@@ -8,6 +8,7 @@ func parseStats(body map[string]any) Progress {
 	progress := Progress{
 		Bytes:     asUint(body["bytes"]),
 		Transfers: asUint(body["transfers"]),
+		Deletes:   asUint(body["deletes"]),
 		Checks:    asUint(body["checks"]),
 		Errors:    asUint(body["errors"]),
 		Speed:     asFloat(body["speed"]),

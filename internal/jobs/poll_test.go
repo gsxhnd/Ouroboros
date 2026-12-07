@@ -265,3 +265,64 @@ func TestPollKeepsCancelledStatusWhenJobFinishesAfterCancel(t *testing.T) {
 		t.Fatalf("a cancelled job must not show rclone's cancel error: %v", *snapshot.Error)
 	}
 }
+
+// 预演运行保留全部会发生的变更（剔除没有错误的 checking 与重复条目），
+// 普通运行仍只记录失败条目；两者上限不同。
+func TestCaptureLogSelectsEntriesByRunKind(t *testing.T) {
+	f := newFakeRC(t)
+	f.on("core/transferred", func(map[string]any) map[string]any {
+		return map[string]any{"transferred": []any{
+			map[string]any{"name": "same.txt", "what": "checking"},
+			map[string]any{"name": "new.txt", "what": "transferring", "size": 10},
+			map[string]any{"name": "broken.txt", "what": "transferring", "error": "denied", "size": 4},
+			map[string]any{"name": "gone.txt", "what": "deleting", "size": 3},
+			map[string]any{"name": "gone.txt", "what": "deleting", "size": 3},
+			map[string]any{"name": "changed.txt", "what": "checking", "error": "boom", "size": 6},
+			map[string]any{"name": "", "what": "transferring", "size": 1},
+		}}
+	})
+	store := New(context.Background(), events.New(), attach(t, f), nil, nil)
+
+	dry := store.captureLog("g", true)
+	if len(dry) != 4 {
+		t.Fatalf("dry-run entries = %d, want 4: %+v", len(dry), dry)
+	}
+	if dry[0].Name != "new.txt" || dry[0].Error != "" {
+		t.Fatalf("dry-run should keep planned transfers: %+v", dry[0])
+	}
+	if dry[1].Name != "broken.txt" || dry[1].Error != "denied" {
+		t.Fatalf("dry-run should keep failed entries: %+v", dry[1])
+	}
+	if dry[2].Name != "gone.txt" || dry[2].What != "deleting" {
+		t.Fatalf("dry-run should keep planned deletes once: %+v", dry[2])
+	}
+	if dry[3].Name != "changed.txt" || dry[3].Error != "boom" {
+		t.Fatalf("checking entries with errors must be kept: %+v", dry[3])
+	}
+
+	normal := store.captureLog("g", false)
+	if len(normal) != 2 {
+		t.Fatalf("normal entries = %d, want 2: %+v", len(normal), normal)
+	}
+	if normal[0].Name != "broken.txt" || normal[0].Error != "denied" {
+		t.Fatalf("normal log = %+v", normal[0])
+	}
+	if normal[1].Name != "changed.txt" || normal[1].Error != "boom" {
+		t.Fatalf("normal log = %+v", normal[1])
+	}
+}
+
+func TestCaptureLogCapsDryRunChanges(t *testing.T) {
+	f := newFakeRC(t)
+	f.on("core/transferred", func(map[string]any) map[string]any {
+		items := make([]any, 0, maxDryRunLogEntries+5)
+		for i := 0; i < maxDryRunLogEntries+5; i++ {
+			items = append(items, map[string]any{"name": "f" + string(rune('a'+i)) + ".txt", "what": "transferring"})
+		}
+		return map[string]any{"transferred": items}
+	})
+	store := New(context.Background(), events.New(), attach(t, f), nil, nil)
+	if got := store.captureLog("g", true); len(got) != maxDryRunLogEntries {
+		t.Fatalf("dry-run cap = %d, want %d", len(got), maxDryRunLogEntries)
+	}
+}

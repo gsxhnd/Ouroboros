@@ -388,7 +388,8 @@ func TestMaxTransferLimit(t *testing.T) {
 	}
 }
 
-// finish 只负责把任务收尾；把结果交给调用方持久化是 notifyFinished 的事。
+// notifyFinished 负责把终态交给调用方持久化；finish 在广播 SSE 前调用它，
+// 保证订阅者看到终态时执行历史已经落盘。
 func TestNotifyFinishedCallsOnFinish(t *testing.T) {
 	var gotEdge string
 	var got Snapshot
@@ -404,4 +405,20 @@ func TestNotifyFinishedCallsOnFinish(t *testing.T) {
 func TestNotifyFinishedToleratesNilCallback(t *testing.T) {
 	store := New(context.Background(), events.New(), nil, nil, nil)
 	store.notifyFinished("edge-1", Snapshot{ID: "j1"}) // must not panic
+}
+
+// 预演与普通同步都关心删除数量：core/stats 的 deletes 必须进入进度快照。
+func TestParseStatsReadsDeletes(t *testing.T) {
+	progress := parseStats(map[string]any{
+		"bytes":     float64(10),
+		"transfers": float64(2),
+		"deletes":   float64(3),
+		"checks":    float64(4),
+	})
+	if progress.Deletes != 3 {
+		t.Fatalf("deletes = %d, want 3", progress.Deletes)
+	}
+	if progress.Transfers != 2 || progress.Checks != 4 {
+		t.Fatalf("progress = %+v", progress)
+	}
 }

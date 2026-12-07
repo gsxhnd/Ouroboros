@@ -38,7 +38,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { withAccessToken } from "@/lib/http/transport"
 import { getAuthToken } from "@/lib/auth"
-import { call, errorMessage } from "@/lib/http/client"
+import { call, callQuiet, errorMessage } from "@/lib/http/client"
 import { joinPath, parentPath, splitPath } from "@/lib/paths"
 import { useStorageStore } from "@/stores/storage-store"
 import {
@@ -108,11 +108,12 @@ export function FilesPage() {
     setLoading(true)
     try {
       const query = new URLSearchParams({ fs, remote })
-      const data = await call<FilesResponse>(`/api/files?${query}`)
+      const data = await callQuiet<FilesResponse>(`/api/files?${query}`)
       setItems(data.items)
       setListFailed(false)
     } catch {
-      // call() 已经弹过错误 toast；这里清空并标记失败，不再伪装成空目录。
+      // 逐字输入路径会短暂命中不存在的目录，这里不弹 toast；清空并标记
+      // 失败，由列表内的重试入口提供反馈，避免刷屏。
       setItems([])
       setListFailed(true)
     } finally {
@@ -134,11 +135,14 @@ export function FilesPage() {
   }, [storageLoaded, loadStorage])
 
   useEffect(() => {
-    const run = async () => {
-      await list()
-    }
-    void run()
-  }, [list])
+    // 本地路径是逐字输入的，防抖后再列目录：无效的中间状态不再连续
+    // 请求 rclone，也避免每次按键都把上一份列表清空。
+    const timer = window.setTimeout(
+      () => void list(),
+      fsKind === "local" ? 400 : 0
+    )
+    return () => window.clearTimeout(timer)
+  }, [list, fsKind])
 
   /** 进入目录：远程模式拼到 remotePath，本地模式替换 localPath。 */
   const enterDir = (name: string) => {
@@ -416,7 +420,7 @@ export function FilesPage() {
         <WarningNote>{t("files.rcloneOffline")}</WarningNote>
       ) : null}
 
-      <Card className="py-0">
+      <Card className="overflow-visible py-0">
         <CardContent className="flex flex-col gap-3 p-4">
           <p className="text-xs text-muted-foreground">
             {t("files.locationDescription")}
@@ -463,6 +467,7 @@ export function FilesPage() {
                   placeholder="/absolute/path"
                   value={localPath}
                   onChange={setLocalPath}
+                  suggest
                 />
               </div>
             )}

@@ -1,8 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate, useParams } from "react-router"
-import { ArrowLeftIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  FlaskConicalIcon,
+  PlayIcon,
+  RefreshCcwIcon,
+  SquareIcon,
+} from "lucide-react"
+import { toast } from "sonner"
 
+import {
+  ResyncConfirmDialog,
+  RunConfirmDialog,
+} from "@/components/sync/confirm-dialogs"
 import { EndpointPair } from "@/components/common/endpoint-pair"
 import { EmptyHint } from "@/components/common/notes"
 import { RunListSkeleton } from "@/components/common/skeletons"
@@ -17,7 +28,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { ActiveJobRow } from "@/components/common/job-rows"
 import { RunRow } from "@/components/sync/run-list"
-import { endpointLabel, operationLabel, scheduleLabel } from "@/lib/sync/labels"
+import {
+  bisyncNeedsResync,
+  endpointLabel,
+  operationLabel,
+  scheduleLabel,
+} from "@/lib/sync/labels"
 import {
   TERMINAL_JOB_STATUSES,
   subscribeSyncJobs,
@@ -43,7 +59,10 @@ export function TaskDetailPage() {
   const tasksLoaded = useSyncStore((state) => state.loaded)
   const jobs = useSyncStore((state) => state.jobs)
   const load = useSyncStore((state) => state.load)
+  const runTask = useSyncStore((state) => state.runTask)
   const stopJob = useSyncStore((state) => state.stopJob)
+  const [runConfirmOpen, setRunConfirmOpen] = useState(false)
+  const [resyncConfirmOpen, setResyncConfirmOpen] = useState(false)
 
   const [runs, setRuns] = useState<SyncRun[]>([])
   const [total, setTotal] = useState(0)
@@ -106,6 +125,60 @@ export function TaskDetailPage() {
 
   const latestRun = runs[0] ?? null
   const taskFound = !tasksLoaded || task !== null
+  const running = Boolean(activeJob)
+
+  const requestRun = () => {
+    if (!task) {
+      return
+    }
+    // 与任务列表一致：危险操作先确认源、目标和影响，确认后再执行。
+    if (task.destructive) {
+      setRunConfirmOpen(true)
+      return
+    }
+    runTask(task.id).then(
+      () => toast.success(t("sync.runStarted", { name: task.name })),
+      () => undefined
+    )
+  }
+
+  const confirmRun = () => {
+    if (!task) {
+      return
+    }
+    setRunConfirmOpen(false)
+    const resync = bisyncNeedsResync(task)
+    runTask(task.id, { resync }).then(
+      () =>
+        toast.success(
+          t(resync ? "sync.resyncStarted" : "sync.runStarted", {
+            name: task.name,
+          })
+        ),
+      () => undefined
+    )
+  }
+
+  const requestDryRun = () => {
+    if (!task) {
+      return
+    }
+    runTask(task.id, { dryRun: true }).then(
+      () => toast.success(t("sync.dryRunStarted", { name: task.name })),
+      () => undefined
+    )
+  }
+
+  const requestResync = () => {
+    if (!task) {
+      return
+    }
+    if (task.last_result?.status !== "succeeded") {
+      setResyncConfirmOpen(true)
+      return
+    }
+    runTask(task.id, { resync: true }).catch(() => undefined)
+  }
 
   return (
     <PageContainer>
@@ -155,6 +228,47 @@ export function TaskDetailPage() {
                         ? ` · ${formatBytes(latestRun.stats.bytes)}`
                         : ""}
                     </span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    disabled={running || !task.enabled}
+                    onClick={requestRun}
+                  >
+                    <PlayIcon data-icon="inline-start" />
+                    {t("sync.runNow")}
+                  </Button>
+                  {running ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        if (activeJob) {
+                          void stopJob(activeJob.id)
+                        }
+                      }}
+                    >
+                      <SquareIcon data-icon="inline-start" />
+                      {t("sync.stop")}
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={!task.enabled}
+                      onClick={requestDryRun}
+                      title={t("sync.dryRun")}
+                    >
+                      <FlaskConicalIcon data-icon="inline-start" />
+                      {t("sync.dryRun")}
+                    </Button>
+                  )}
+                  {task.operation === "bisync" && !running ? (
+                    <Button size="sm" variant="outline" onClick={requestResync}>
+                      <RefreshCcwIcon data-icon="inline-start" />
+                      {t("sync.resyncAction")}
+                    </Button>
                   ) : null}
                 </div>
               </CardContent>
@@ -209,6 +323,23 @@ export function TaskDetailPage() {
           </section>
         </>
       )}
+
+      <RunConfirmDialog
+        task={runConfirmOpen ? task : null}
+        onClose={() => setRunConfirmOpen(false)}
+        onConfirm={confirmRun}
+      />
+      <ResyncConfirmDialog
+        task={resyncConfirmOpen ? task : null}
+        onClose={() => setResyncConfirmOpen(false)}
+        onConfirm={() => {
+          if (!task) {
+            return
+          }
+          setResyncConfirmOpen(false)
+          void runTask(task.id, { resync: true }).catch(() => undefined)
+        }}
+      />
     </PageContainer>
   )
 }

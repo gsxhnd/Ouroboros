@@ -5,7 +5,12 @@ import { StatusChip } from "@/components/common/status-chip"
 import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
-import { locatorLabel, operationLabel, triggerLabel } from "@/lib/sync/labels"
+import {
+  locatorLabel,
+  operationLabel,
+  transferActionLabel,
+  triggerLabel,
+} from "@/lib/sync/labels"
 import type { SyncRun } from "@/lib/types"
 import { formatBytes, formatTime, runDuration } from "@/lib/format"
 import { cn } from "cn"
@@ -28,54 +33,65 @@ function RunDetail({ run }: { run: SyncRun }) {
       {log.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <p className="font-medium text-muted-foreground">
-            {t("sync.runLogTitle", { count: log.length })}
+            {run.dry_run
+              ? t("sync.dryRunChanges", { count: log.length })
+              : t("sync.runLogTitle", { count: log.length })}
           </p>
           <ul className="flex flex-col gap-1">
-            {log.map((entry) => (
-              <li
-                key={`${entry.name}:${entry.error ?? ""}:${entry.what ?? ""}`}
-                className="rounded-md bg-muted/60 px-2.5 py-1.5 font-mono break-all"
-              >
-                <span className="text-foreground">{entry.name}</span>
-                {entry.what ? (
-                  <span className="text-muted-foreground"> · {entry.what}</span>
-                ) : null}
-                {entry.error ? (
-                  <span className="text-destructive"> — {entry.error}</span>
-                ) : null}
-                {entry.size ? (
-                  <span className="text-muted-foreground">
-                    {" "}
-                    · {formatBytes(entry.size)}
-                  </span>
-                ) : null}
-              </li>
-            ))}
+            {log.map((entry) => {
+              const action = transferActionLabel(entry.what, t)
+              return (
+                <li
+                  key={`${entry.name}:${entry.error ?? ""}:${entry.what ?? ""}`}
+                  className="rounded-md bg-muted/60 px-2.5 py-1.5 font-mono break-all"
+                >
+                  <span className="text-foreground">{entry.name}</span>
+                  {action ? (
+                    <span className="text-muted-foreground"> · {action}</span>
+                  ) : null}
+                  {entry.error ? (
+                    <span className="text-destructive"> — {entry.error}</span>
+                  ) : null}
+                  {entry.size ? (
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · {formatBytes(entry.size)}
+                    </span>
+                  ) : null}
+                </li>
+              )
+            })}
           </ul>
+          {run.dry_run ? (
+            <p className="text-muted-foreground">{t("sync.dryRunNote")}</p>
+          ) : null}
         </div>
+      ) : run.dry_run ? (
+        <p className="text-muted-foreground">{t("sync.dryRunNoChanges")}</p>
       ) : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
         <span>
-          {t("sync.transferred")}
+          {t(run.dry_run ? "sync.transferredPlanned" : "sync.transferred")}{" "}
           {formatBytes(stats?.bytes ?? null)}
         </span>
         <span>
           {stats?.transfers ?? 0} {t("sync.transfersCount")}
         </span>
         <span>
-          {t("sync.checks")}
-          {stats?.checks ?? 0}
+          {t(run.dry_run ? "sync.deletesPlanned" : "sync.deletes")}{" "}
+          {stats?.deletes ?? 0}
+        </span>
+        <span>
+          {t("sync.checks")} {stats?.checks ?? 0}
         </span>
         <span className={cn((stats?.errors ?? 0) > 0 && "text-destructive")}>
           {t("sync.errorCount", { count: stats?.errors ?? 0 })}
         </span>
         <span>
-          {t("sync.speed")}
-          {stats ? `${formatBytes(stats.speed)}/s` : "—"}
+          {t("sync.speed")} {stats ? `${formatBytes(stats.speed)}/s` : "—"}
         </span>
         <span>
-          {t("sync.duration")}
-          {runDuration(run.started_at, run.finished_at)}
+          {t("sync.duration")} {runDuration(run.started_at, run.finished_at)}
         </span>
       </div>
       <p className="flex min-w-0 flex-wrap items-center gap-1 text-muted-foreground">
@@ -88,8 +104,7 @@ function RunDetail({ run }: { run: SyncRun }) {
         </span>
       </p>
       <p className="truncate font-mono text-muted-foreground/70">
-        {t("sync.runId")}
-        {run.id}
+        {t("sync.runId")} {run.id}
       </p>
     </div>
   )
@@ -136,6 +151,13 @@ export function RunRow({
           {run.stats ? (
             <span className="text-xs whitespace-nowrap text-muted-foreground">
               {formatBytes(run.stats.bytes)}
+            </span>
+          ) : null}
+          {run.log?.length ? (
+            <span className="text-xs whitespace-nowrap text-muted-foreground">
+              {run.dry_run
+                ? t("sync.dryRunChanges", { count: run.log.length })
+                : t("sync.runLogTitle", { count: run.log.length })}
             </span>
           ) : null}
           {run.error ? (

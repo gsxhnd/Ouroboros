@@ -76,6 +76,7 @@ func finishHistory(hist *history.Store, edgeID string, snapshot jobs.Snapshot) {
 		Stats: &history.RunStats{
 			Bytes:      snapshot.Progress.Bytes,
 			Transfers:  snapshot.Progress.Transfers,
+			Deletes:    snapshot.Progress.Deletes,
 			Checks:     snapshot.Progress.Checks,
 			Errors:     snapshot.Progress.Errors,
 			Percentage: snapshot.Progress.Percentage,

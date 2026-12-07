@@ -99,6 +99,28 @@ export function triggerLabel(
     : t("sync.triggerManual")
 }
 
+/** rclone 传输条目的动作文案；checking 不属于变更，返回 null。 */
+export function transferActionLabel(
+  what: string | undefined,
+  t: (key: string) => string
+): string | null {
+  switch (what) {
+    case "transferring":
+    case "copying":
+      return t("sync.changeTransfer")
+    case "moving":
+      return t("sync.changeMove")
+    case "deleting":
+      return t("sync.changeDelete")
+    case "renaming":
+      return t("sync.changeRename")
+    case "checking":
+      return null
+    default:
+      return what ?? null
+  }
+}
+
 /** 任务快照端点的可读显示，与后端 Locator.Display() 一致。 */
 export function locatorLabel(locator: JobLocator): string {
   if (locator.kind === "remote") {
