@@ -66,7 +66,14 @@ func New(ctx context.Context, cfg Config) (*State, error) {
 		return nil, err
 	}
 
+	cfg.DataDir = dataDir
 	rcloneSettings := rcloneSettingsFrom(doc, cfg)
+	if rcloneSettings.LogFile != "" {
+		if err := os.MkdirAll(filepath.Dir(rcloneSettings.LogFile), 0o755); err != nil {
+			slog.Warn("could not create rclone log directory; dry-run previews will be limited", "dir", filepath.Dir(rcloneSettings.LogFile), "err", err)
+			rcloneSettings.LogFile = ""
+		}
+	}
 
 	bus := events.New()
 	supervisor := rclone.NewSupervisor(rcloneSettings)

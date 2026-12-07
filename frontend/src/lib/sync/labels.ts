@@ -114,6 +114,8 @@ export function transferActionLabel(
       return t("sync.changeDelete")
     case "renaming":
       return t("sync.changeRename")
+    case "updating":
+      return t("sync.changeUpdate")
     case "checking":
       return null
     default:

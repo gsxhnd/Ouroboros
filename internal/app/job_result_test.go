@@ -57,7 +57,7 @@ func TestRecordJobResultStoresOutcomeOnTheTask(t *testing.T) {
 	recordJobResult(ws, hist, nil, nil)(task.ID, jobs.Snapshot{
 		ID: "job-1", Status: jobs.StatusFailed, FinishedAt: &finished,
 		Error: &message, StartedAt: started,
-		Progress: jobs.Progress{Bytes: 2048, Transfers: 2},
+		Progress: jobs.Progress{Bytes: 2048, Transfers: 2}, LogTruncated: true,
 	})
 
 	tasks, _ := ws.SyncTasks()
@@ -76,6 +76,9 @@ func TestRecordJobResultStoresOutcomeOnTheTask(t *testing.T) {
 	}
 	if runs[0].Stats == nil || runs[0].Stats.Bytes != 2048 {
 		t.Fatalf("run stats = %+v", runs[0].Stats)
+	}
+	if !runs[0].LogTruncated {
+		t.Fatal("truncated preview flag was not persisted")
 	}
 }
 

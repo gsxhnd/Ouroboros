@@ -307,6 +307,9 @@ func TestBuildJobBodyDryRunAndChecksum(t *testing.T) {
 	if config["DryRun"] != true || config["CheckSum"] != true {
 		t.Fatalf("unexpected config %v", config)
 	}
+	if disabled, ok := config["DisableFeatures"].([]string); !ok || len(disabled) != 1 || disabled[0] != "DirMove" {
+		t.Fatalf("dry-run should disable DirMove to list files, got %v", config["DisableFeatures"])
+	}
 	body = buildJobBody("sync", source, target, Options{}, "group-1")
 	if _, ok := body["_config"]; ok {
 		t.Fatalf("plain run should omit _config %v", body)

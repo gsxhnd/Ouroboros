@@ -9,6 +9,7 @@ import {
   locatorLabel,
   operationLabel,
   scheduleLabel,
+  transferActionLabel,
 } from "./labels.ts"
 
 const t = (key: string) => key
@@ -160,6 +161,16 @@ test("bisyncNeedsResync is true only for a two-way task that has not succeeded y
   assert.equal(need("bisync", "succeeded"), false)
   assert.equal(need("sync"), false)
   assert.equal(need("copy", "failed"), false)
+})
+
+test("transferActionLabel localizes actions and hides checking", () => {
+  assert.equal(transferActionLabel("transferring", t), "sync.changeTransfer")
+  assert.equal(transferActionLabel("moving", t), "sync.changeMove")
+  assert.equal(transferActionLabel("deleting", t), "sync.changeDelete")
+  assert.equal(transferActionLabel("renaming", t), "sync.changeRename")
+  assert.equal(transferActionLabel("updating", t), "sync.changeUpdate")
+  assert.equal(transferActionLabel("checking", t), null)
+  assert.equal(transferActionLabel("custom", t), "custom")
 })
 
 test("locatorLabel mirrors the backend's Locator.Display()", () => {

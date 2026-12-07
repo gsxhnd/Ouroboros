@@ -1,6 +1,8 @@
 package app
 
 import (
+	"path/filepath"
+
 	"github.com/gsxhnd/ourboros/internal/core"
 	"github.com/gsxhnd/ourboros/internal/rclone"
 	"github.com/gsxhnd/ourboros/internal/settings"
@@ -33,6 +35,10 @@ func rcloneSettingsFrom(doc settings.Document, cfg Config) rclone.Settings {
 	}
 	if cfg.RcloneConfig != "" {
 		out.Config = cfg.RcloneConfig
+	}
+	if cfg.DataDir != "" {
+		// 托管 rclone 的日志文件：预演清单需要读取完整的 dry-run 记录。
+		out.LogFile = filepath.Join(cfg.DataDir, "log", "rclone.log")
 	}
 	return out
 }

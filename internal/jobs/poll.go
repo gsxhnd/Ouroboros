@@ -177,11 +177,11 @@ func (s *Store) finishAndNotify(jobID, edgeID string, status Status, message *st
 		dryRun = record.snapshot.DryRun
 	}
 	s.mu.Unlock()
-	// 收尾时从 rclone 抓一次本分组已完成的传输条目：普通运行只留失败项
-	// 作为运行日志，预演运行留全部会发生的变更（正式运行时改动的文件清单）。
-	// rclone 不可用时静默放弃，日志是增强信息不是关键路径。
-	entries := s.captureLog(jobID, dryRun)
-	snapshot, changed, err := s.transition(jobID, edgeID, status, message, progress, entries)
+	// 普通运行只留失败项作为运行日志；预演运行读取完整变更清单（托管
+	// rclone 的 JSON 日志，外部 RC 退回 core/transferred 最近 100 条）。
+	// 日志是增强信息，读取失败不阻塞收尾。
+	entries, truncated := s.previewLog(jobID, dryRun, progress)
+	snapshot, changed, err := s.transition(jobID, edgeID, status, message, progress, entries, truncated)
 	if err != nil || !changed {
 		return
 	}

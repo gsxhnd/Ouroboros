@@ -49,6 +49,18 @@ func (s *Supervisor) Settings() Settings {
 	return s.inner.settings
 }
 
+// SpawnedLogFile 返回托管 rclone 的结构化日志路径；连接外部 RC 时返回空。
+// 预演依赖这个文件获取 rclone 最近 100 条之外的全部变更。
+func (s *Supervisor) SpawnedLogFile() string {
+	s.reap()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.inner.session == nil || s.inner.session.mode != ModeSpawned {
+		return ""
+	}
+	return s.inner.settings.LogFile
+}
+
 func (s *Supervisor) UpdateSettings(mutate func(*Settings)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -305,6 +317,10 @@ type Settings struct {
 	RCUser string
 	RCPass string
 	Config string
+	// LogFile 是托管 rclone rcd 的 JSON 日志文件路径。预演变更清单依赖它
+	// 读取完整的 skipped 记录（rclone 的 core/transferred 只保留最近 100 条）；
+	// 连接到外部 RC 时为空，清单退回 core/transferred 并标记可能不完整。
+	LogFile string
 }
 
 func DefaultSettings() Settings {

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next"
 import { ChevronDownIcon } from "lucide-react"
 
 import { StatusChip } from "@/components/common/status-chip"
+import { ChangeTree } from "@/components/sync/change-tree"
 import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -30,12 +31,31 @@ function RunDetail({ run }: { run: SyncRun }) {
           {run.error}
         </p>
       ) : null}
-      {log.length > 0 ? (
+      {run.dry_run ? (
+        <div className="flex flex-col gap-1.5">
+          {log.length > 0 ? (
+            <>
+              <p className="font-medium text-muted-foreground">
+                {t("sync.dryRunChanges", { count: log.length })}
+              </p>
+              <ChangeTree entries={log} />
+            </>
+          ) : (
+            <p className="text-muted-foreground">{t("sync.dryRunNoChanges")}</p>
+          )}
+          {run.log_truncated ? (
+            <p className="text-warning-foreground">
+              {t("sync.dryRunTruncated")}
+            </p>
+          ) : null}
+          {log.length > 0 ? (
+            <p className="text-muted-foreground">{t("sync.dryRunNote")}</p>
+          ) : null}
+        </div>
+      ) : log.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <p className="font-medium text-muted-foreground">
-            {run.dry_run
-              ? t("sync.dryRunChanges", { count: log.length })
-              : t("sync.runLogTitle", { count: log.length })}
+            {t("sync.runLogTitle", { count: log.length })}
           </p>
           <ul className="flex flex-col gap-1">
             {log.map((entry) => {
@@ -62,12 +82,7 @@ function RunDetail({ run }: { run: SyncRun }) {
               )
             })}
           </ul>
-          {run.dry_run ? (
-            <p className="text-muted-foreground">{t("sync.dryRunNote")}</p>
-          ) : null}
         </div>
-      ) : run.dry_run ? (
-        <p className="text-muted-foreground">{t("sync.dryRunNoChanges")}</p>
       ) : null}
       <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-3">
         <span>

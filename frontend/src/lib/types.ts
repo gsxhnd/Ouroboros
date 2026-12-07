@@ -318,6 +318,8 @@ export type JobSnapshot = {
   impact: string
   progress: JobProgress
   log?: RunLogEntry[]
+  /** 预演变更清单不完整（外部 RC 只保留最近 100 条或超过本地上限）。 */
+  log_truncated?: boolean
   error?: string
   started_at: string
   finished_at?: string
@@ -354,6 +356,7 @@ export type SyncRun = {
   stats?: SyncRunStats
   dry_run?: boolean
   log?: RunLogEntry[]
+  log_truncated?: boolean
 }
 
 export type MountStatus =

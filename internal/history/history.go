@@ -47,8 +47,9 @@ type RunStats struct {
 	Speed      float64 `json:"speed"`
 }
 
-// RunLogEntry 是一次运行里单条失败传输的摘要，与 jobs.LogEntry 字段一致；
-// 历史包不反向依赖 jobs，因此独立声明。
+// RunLogEntry 是一次运行里的单条传输摘要，与 jobs.LogEntry 字段一致：
+// 普通运行只记录失败条目，预演运行记录计划中的传输与删除。历史包不反向
+// 依赖 jobs，因此独立声明。
 type RunLogEntry struct {
 	Name  string `json:"name"`
 	What  string `json:"what,omitempty"`
@@ -71,6 +72,8 @@ type Run struct {
 	Stats      *RunStats     `json:"stats,omitempty"`
 	DryRun     bool          `json:"dry_run,omitempty"`
 	Log        []RunLogEntry `json:"log,omitempty"`
+	// LogTruncated 表示预演变更清单不完整（外部 RC 只有最近 100 条或超过上限）。
+	LogTruncated bool `json:"log_truncated,omitempty"`
 }
 
 // Locator 是运行记录里源/目标端点的 JSON 形式，与 paths.Locator 及
@@ -83,14 +86,15 @@ type Locator struct {
 
 // FinishInput 汇总一次运行收尾所需的全部字段。
 type FinishInput struct {
-	TaskID     string
-	RunID      string
-	StartedAt  time.Time
-	Status     string
-	Error      string
-	FinishedAt time.Time
-	Stats      *RunStats
-	Log        []RunLogEntry
+	TaskID       string
+	RunID        string
+	StartedAt    time.Time
+	Status       string
+	Error        string
+	FinishedAt   time.Time
+	Stats        *RunStats
+	Log          []RunLogEntry
+	LogTruncated bool
 }
 
 // Store 包装 bbolt 数据库。零值与 nil 的 Store 都是安全空操作。
@@ -175,6 +179,7 @@ func (s *Store) Finish(in FinishInput) error {
 		run.FinishedAt = &finishedAt
 		run.Stats = in.Stats
 		run.Log = in.Log
+		run.LogTruncated = in.LogTruncated
 		updated, err := json.Marshal(run)
 		if err != nil {
 			return err

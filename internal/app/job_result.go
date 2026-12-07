@@ -82,7 +82,8 @@ func finishHistory(hist *history.Store, edgeID string, snapshot jobs.Snapshot) {
 			Percentage: snapshot.Progress.Percentage,
 			Speed:      snapshot.Progress.Speed,
 		},
-		Log: runLogEntries(snapshot.Log),
+		Log:          runLogEntries(snapshot.Log),
+		LogTruncated: snapshot.LogTruncated,
 	})
 	if err != nil {
 		slog.Warn("could not record run finish", "job", snapshot.ID, "err", err)

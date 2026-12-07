@@ -68,9 +68,12 @@ type Snapshot struct {
 	Impact      string              `json:"impact"`
 	Progress    Progress            `json:"progress"`
 	Log         []LogEntry          `json:"log,omitempty"`
-	Error       *string             `json:"error,omitempty"`
-	StartedAt   time.Time           `json:"started_at"`
-	FinishedAt  *time.Time          `json:"finished_at,omitempty"`
+	// LogTruncated 表示预演变更清单被截断（外部 RC 只保留最近 100 条，
+	// 或超过本地上限），界面需要提示清单不完整。
+	LogTruncated bool       `json:"log_truncated,omitempty"`
+	Error        *string    `json:"error,omitempty"`
+	StartedAt    time.Time  `json:"started_at"`
+	FinishedAt   *time.Time `json:"finished_at,omitempty"`
 }
 
 // Trigger 说明一次运行由谁触发，写入执行历史。

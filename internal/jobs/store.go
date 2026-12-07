@@ -25,6 +25,10 @@ type record struct {
 	// 持久化（工作区、历史），因此 Stop 等到它关闭就能保证收尾已经落盘。
 	// 没有 poller 的记录为 nil。
 	done chan struct{}
+	// dryRunLogPath/Offset 记录托管的 rclone JSON 日志里本次预演的起始位置，
+	// 收尾时从这里读取全部 skipped 变更（core/transferred 只保留最近 100 条）。
+	dryRunLogPath   string
+	dryRunLogOffset int64
 }
 
 // maxFinishedJobs 限制已完成任务的保留数量，避免长期运行的实例无限累积快照。
@@ -45,6 +49,9 @@ type Store struct {
 	onFinish FinishFunc
 	// appliedBwLimit 记录当前已应用到 rclone 的限速值，避免重复下发相同设置。
 	appliedBwLimit string
+	// dryRunActive 保证同一时间只跑一个预演：预演清单从共享 rclone 日志
+	// 的偏移窗口读取，并发预演的变更会互相串台。
+	dryRunActive bool
 }
 
 // StartFunc receives a job's initial snapshot (status running) before the
@@ -117,7 +124,7 @@ func (s *Store) fail(id, message string) {
 // status or release the edge lock now held by a newer job on the same edge.
 // changed reports whether this call performed the transition; callers decide
 // whether to persist and emit.
-func (s *Store) transition(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (snapshot Snapshot, changed bool, err error) {
+func (s *Store) transition(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry, logTruncated bool) (snapshot Snapshot, changed bool, err error) {
 	s.mu.Lock()
 	record, ok := s.jobs[id]
 	if !ok {
@@ -133,6 +140,10 @@ func (s *Store) transition(id, edgeID string, status Status, message *string, pr
 	record.snapshot.Status = status
 	record.snapshot.Error = message
 	record.snapshot.Log = log
+	record.snapshot.LogTruncated = logTruncated
+	if record.snapshot.DryRun {
+		s.dryRunActive = false
+	}
 	now := time.Now().UTC()
 	record.snapshot.FinishedAt = &now
 	if progress != nil {
@@ -149,7 +160,7 @@ func (s *Store) transition(id, edgeID string, status Status, message *string, pr
 // paths that do not persist a result (start failures, rclone disappearing,
 // cancel fallback); normal completion persists first through finishAndNotify.
 func (s *Store) finish(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (Snapshot, error) {
-	snapshot, changed, err := s.transition(id, edgeID, status, message, progress, log)
+	snapshot, changed, err := s.transition(id, edgeID, status, message, progress, log, false)
 	if err != nil {
 		return snapshot, err
 	}

@@ -53,6 +53,18 @@ func spawnDaemon(ctx context.Context, settings Settings, client *Client) (*spawn
 	if settings.Config != "" {
 		cmd.Args = append(cmd.Args, "--config", settings.Config)
 	}
+	if settings.LogFile != "" {
+		// 结构化日志供预演清单读取；NOTICE 级别包含 rclone 的
+		// “Skipped ... as --dry-run is set” 变更记录，同时避免写入过多
+		// INFO/DEBUG 噪声。文件不轮转，偏移量在每次预演前记录。
+		cmd.Args = append(cmd.Args,
+			"--log-file", settings.LogFile,
+			"--log-file-max-size", "50M",
+			"--log-file-max-backups", "2",
+			"--use-json-log",
+			"--log-level", "NOTICE",
+		)
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, core.IO(err)

@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"os"
 	"strings"
 	"time"
 
@@ -12,10 +13,32 @@ import (
 )
 
 func (s *Store) Start(taskID string, operation workspace.Operation, source, target paths.Locator, opts Options) (Snapshot, error) {
+	// 预演的完整清单来自托管 rclone 的 JSON 日志：先记下当前文件末尾，
+	// 收尾时只读本次运行新写入的 skipped 记录。外部 RC 没有日志路径。
+	var logPath string
+	var logOffset int64
+	if opts.DryRun {
+		logPath = s.rc.SpawnedLogFile()
+		if logPath != "" {
+			if info, err := os.Stat(logPath); err == nil {
+				logOffset = info.Size()
+			} else if !os.IsNotExist(err) {
+				logPath = ""
+			}
+		}
+	}
+
 	s.mu.Lock()
 	if _, ok := s.runningEdges[taskID]; ok {
 		s.mu.Unlock()
 		return Snapshot{}, core.Conflict("task " + taskID + " already has a running job")
+	}
+	if opts.DryRun && s.dryRunActive {
+		s.mu.Unlock()
+		return Snapshot{}, core.Conflict("another dry run is already running")
+	}
+	if opts.DryRun {
+		s.dryRunActive = true
 	}
 	id := uuid.NewString()
 	snapshot := Snapshot{
@@ -35,7 +58,7 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 	limitBytes, limitDisplay := maxTransferLimit(opts)
 	// done 由 poller 负责关闭；RC 调用失败等没有 poller 的分支在这里收尾。
 	done := make(chan struct{})
-	s.jobs[id] = &record{snapshot: snapshot, bwlimit: opts.BWLimit, limitBytes: limitBytes, limitDisplay: limitDisplay, done: done}
+	s.jobs[id] = &record{snapshot: snapshot, bwlimit: opts.BWLimit, limitBytes: limitBytes, limitDisplay: limitDisplay, done: done, dryRunLogPath: logPath, dryRunLogOffset: logOffset}
 	s.mu.Unlock()
 	s.emit(snapshot)
 	s.notifyStarted(snapshot)
@@ -115,6 +138,9 @@ func buildJobBody(operation workspace.Operation, source, target paths.Locator, o
 	}
 	if opts.DryRun {
 		config["DryRun"] = true
+		// move 的 dry-run 默认可能只记录一次“server-side directory move”，
+		// 预演也就看不到具体文件；禁用目录移动后 rclone 会逐文件记录。
+		config["DisableFeatures"] = []string{"DirMove"}
 	}
 	if opts.Checksum {
 		config["CheckSum"] = true
