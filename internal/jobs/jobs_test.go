@@ -126,6 +126,35 @@ func TestWaitForTerminalHonorsContext(t *testing.T) {
 	}
 }
 
+// Stop 必须等 poller 退出（onFinish 写完工作区与历史）后再返回，否则调用方
+// 的清理流程会与收尾写入竞争同一个数据目录。
+func TestStopWaitsForPollerToSettle(t *testing.T) {
+	store := New(context.Background(), events.New(), nil, nil, nil)
+	done := make(chan struct{})
+	store.jobs["j"] = &record{
+		snapshot: Snapshot{ID: "j", EdgeID: "e", Status: StatusSucceeded},
+		done:     done,
+	}
+
+	returned := make(chan struct{})
+	go func() {
+		_, _ = store.Stop("j")
+		close(returned)
+	}()
+	select {
+	case <-returned:
+		t.Fatal("Stop returned before the poller settled")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	close(done)
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		t.Fatal("Stop did not return after the poller settled")
+	}
+}
+
 // 没有 rclone 任务 ID 的记录：Stop 会先发 cancelling 事件，再快速收尾为 cancelled。
 func TestStopFastPathWithoutRcloneJobID(t *testing.T) {
 	bus := events.New()

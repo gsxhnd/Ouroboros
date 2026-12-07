@@ -21,6 +21,10 @@ type record struct {
 	limitBytes     int64
 	limitDisplay   string
 	limitTriggered bool
+	// done 在 poller 完全退出后关闭；poller 退出前会同步完成 onFinish
+	// 持久化（工作区、历史），因此 Stop 等到它关闭就能保证收尾已经落盘。
+	// 没有 poller 的记录为 nil。
+	done chan struct{}
 }
 
 // maxFinishedJobs 限制已完成任务的保留数量，避免长期运行的实例无限累积快照。

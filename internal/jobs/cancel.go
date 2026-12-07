@@ -10,6 +10,11 @@ import (
 // finished）的最长时间。超时后按取消兜底收尾并释放边锁。
 const cancelWait = 5 * time.Second
 
+// settleWait 是任务进入终态后等待 poller 退出的上限。poller 在退出前会同步
+// 执行 onFinish 回调（写工作区与历史），Stop 必须等它完成再返回，否则调用方
+// （例如测试清理或关停流程）可能和收尾写入并发操作同一个数据目录。
+const settleWait = 2 * time.Second
+
 func (s *Store) Stop(jobID string) (Snapshot, error) {
 	s.mu.Lock()
 	record, ok := s.jobs[jobID]
@@ -17,9 +22,13 @@ func (s *Store) Stop(jobID string) (Snapshot, error) {
 		s.mu.Unlock()
 		return Snapshot{}, core.NotFound("job " + jobID)
 	}
+	// 提前取出 poller 的 done：任务收尾后记录可能被 pruneFinished 删除，
+	// 但通道本身仍然有效，Stop 仍需等它关闭。
+	done := record.done
 	if record.snapshot.Status.Terminal() {
 		snapshot := record.snapshot
 		s.mu.Unlock()
+		s.waitPollDone(done)
 		return snapshot, nil
 	}
 	record.snapshot.Status = StatusCancelling
@@ -37,12 +46,28 @@ func (s *Store) Stop(jobID string) (Snapshot, error) {
 		_, _ = s.rc.CallInternal(s.ctx, "job/stop", map[string]any{"jobid": *rcloneJobID})
 		// 等 poller 观察 rclone 真正结束后再收尾，而不是立刻宣布 cancelled：
 		// 这期间传输可能仍在跑，边锁也必须保持。
-		if snapshot, done := s.waitForTerminal(jobID, cancelWait); done {
+		if snapshot, terminal := s.waitForTerminal(jobID, cancelWait); terminal {
+			s.waitPollDone(done)
 			return snapshot, nil
 		}
 	}
 	message := "job cancelled"
-	return s.finish(jobID, edgeID, StatusCancelled, &message, nil, nil)
+	snapshot, err := s.finish(jobID, edgeID, StatusCancelled, &message, nil, nil)
+	s.waitPollDone(done)
+	return snapshot, err
+}
+
+// waitPollDone 等待 poller 退出，确保 onFinish 的工作区/历史写入已经完成。
+// 没有 poller、ctx 已取消或超时都会直接返回，避免 Stop 被卡住。
+func (s *Store) waitPollDone(done <-chan struct{}) {
+	if done == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-s.ctx.Done():
+	case <-time.After(settleWait):
+	}
 }
 
 // awaitJobID 以小步长轮询记录里的 rclone 任务 ID，最多等待 max；用于缓解

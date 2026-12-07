@@ -33,7 +33,9 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 	}
 	s.runningEdges[taskID] = struct{}{}
 	limitBytes, limitDisplay := maxTransferLimit(opts)
-	s.jobs[id] = &record{snapshot: snapshot, bwlimit: opts.BWLimit, limitBytes: limitBytes, limitDisplay: limitDisplay}
+	// done 由 poller 负责关闭；RC 调用失败等没有 poller 的分支在这里收尾。
+	done := make(chan struct{})
+	s.jobs[id] = &record{snapshot: snapshot, bwlimit: opts.BWLimit, limitBytes: limitBytes, limitDisplay: limitDisplay, done: done}
 	s.mu.Unlock()
 	s.emit(snapshot)
 	s.notifyStarted(snapshot)
@@ -43,11 +45,13 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 	response, err := s.rc.CallInternal(s.ctx, operation.RcloneCommand(), body)
 	if err != nil {
 		s.fail(id, err.Error())
+		close(done)
 		return Snapshot{}, err
 	}
 	if !response.OK() {
 		message := response.ErrorMessage("rclone job failed")
 		s.fail(id, message)
+		close(done)
 		return Snapshot{}, core.Upstream(message)
 	}
 	if jobID, ok := asInt64(response.Body["jobid"]); ok {
@@ -57,7 +61,10 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 		}
 		s.mu.Unlock()
 	}
-	go s.pollUntilDone(id, taskID)
+	go func() {
+		defer close(done)
+		s.pollUntilDone(id, taskID)
+	}()
 	return s.Get(id)
 }
 
