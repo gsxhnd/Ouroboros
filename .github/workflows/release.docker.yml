@@ -132,8 +132,10 @@ jobs:
       # QEMU 只服务于 arm64 镜像里 apk add 这类运行时步骤；前端和 Go 都是原生交叉编译。
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
-      # 暂存的二进制必须能跑：架构放错在这里暴露，而不是等到容器起不来。
-      # 同时校验注入的版本号，避免又退回成编译期默认值。
+      # 暂存的 ourboros 必须能跑且带正确版本号：架构放错或 ldflags 版本注入
+      # 失效在这里暴露，而不是等到容器起不来后显示成 dev。rclone 不在这里
+      # 冒烟：它在下载步骤已按 SHA256SUMS 校验过，且 rclone 会把环境变量
+      # RCLONE_VERSION 自动映射为 --version 布尔旗标，直接运行必然报错。
       - name: Verify staged binaries
         run: |
           set -euo pipefail
@@ -142,7 +144,6 @@ jobs:
             echo "${arch}: ${out}"
             [ "${out}" = "ourboros v${VERSION}" ] \
               || { echo "unexpected version for ${arch}: ${out}" >&2; exit 1; }
-            "dist/linux/${arch}/rclone" version | head -n 1
           done
 
       - uses: docker/metadata-action@v5
