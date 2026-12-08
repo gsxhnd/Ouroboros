@@ -196,7 +196,7 @@ Flags:
   --host ADDR          Bind address (default 127.0.0.1; non-loopback requires --auth-token)
   --port, -p PORT      Bind port (default 8080)
   --webui, --web-dir   Directory containing index.html (env OURBOROS_WEB_DIR)
-  --data-dir DIR       Workspace, settings, run history and logs directory (env OURBOROS_DATA_DIR)
+  --data-dir DIR       Workspace, settings, run history and logs directory (default: executable directory; env OURBOROS_DATA_DIR)
   --auth-token TOKEN   Require a bearer token on /api (env OURBOROS_TOKEN); needed when binding non-loopback (Docker)
   --history-db PATH    Sync run history database file (default <data-dir>/ourboros.db; env OURBOROS_HISTORY_DB)
   --log-dir DIR        Process log directory (default <data-dir>/log; env OURBOROS_LOG_DIR)

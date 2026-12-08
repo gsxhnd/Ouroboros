@@ -16,7 +16,7 @@ tasks:
 
   api:
     label: Go API (8080)
-    cmd: ["go", "run", "./cmd/ourboros", "server"]
+    cmd: ["go", "run", "./cmd/ourboros", "server", "--data-dir", ".dev-data"]
     ready: { tcp: 8080 }
     autostart: true
     autorestart: on-failure

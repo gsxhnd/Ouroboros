@@ -93,3 +93,15 @@ func TestDefaultDataDirHonoursEnv(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestDefaultDataDirUsesExecutableDirectory(t *testing.T) {
+	t.Setenv("OURBOROS_DATA_DIR", "")
+	executable, err := os.Executable()
+	if err != nil || executable == "" {
+		t.Skip("executable path is unavailable")
+	}
+	want := filepath.Dir(executable)
+	if got := DefaultDataDir(); got != want {
+		t.Fatalf("default data dir = %q, want executable directory %q", got, want)
+	}
+}

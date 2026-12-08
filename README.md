@@ -16,15 +16,17 @@ dekit up      # 后台启动；dekit 开 TUI，dekit ls 看状态，dekit down �
 只跑 API：
 
 ```bash
-go run ./cmd/ourboros server
+go run ./cmd/ourboros server --data-dir ./.dev-data
 ```
 
 生产环境同时托管 UI（开发阶段可以先不构建）：
 
 ```bash
 cd frontend && npm run build
-go run ./cmd/ourboros server --webui ./frontend/dist
+go run ./cmd/ourboros server --webui ./frontend/dist --data-dir ./.dev-data
 ```
+
+> 数据目录默认是 `ourboros` 可执行文件所在目录（settings.json、workspace.json、`ourboros.db`、日志和托管的 rclone 版本都在这里），不是 macOS Application Support 等桌面应用目录。Docker 镜像通过 `OURBOROS_DATA_DIR=/app/data` 显式固定到持久卷；`go run` 时请像上面一样传 `--data-dir`，避免数据写进 Go 构建缓存。
 
 ## Docker（server 模式）开发环境用 compose 直接跑源码：
 
@@ -76,7 +78,7 @@ docker run -d --name ourboros -p 8080:8080 \
 | `--host` / `--port` | HTTP 监听地址，默认 `127.0.0.1:8080`；非回环地址必须配置 `--auth-token` |
 | `--auth-token` | 非回环绑定的访问令牌（env `OURBOROS_TOKEN`）；配置后所有 `/api` 请求需携带 Bearer token |
 | `--webui` / `--web-dir` | 静态 UI 目录；也可用 `OURBOROS_WEB_DIR`。显式指定但缺少 `index.html` 时拒绝启动 |
-| `--data-dir` | 工作区与设置目录（env `OURBOROS_DATA_DIR`） |
+| `--data-dir` | 工作区、设置、运行历史与日志目录；默认是可执行文件所在目录（env `OURBOROS_DATA_DIR`） |
 | `--rclone-bin` | rclone 可执行文件，默认 `rclone` |
 | `--rclone-url` | 连接到已有 RC，而不是启动 `rclone rcd` |
 | `--rclone-config` | `rclone.conf` 路径 |

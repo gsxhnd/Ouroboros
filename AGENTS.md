@@ -13,9 +13,9 @@ Toolchain is Go 1.26 and Node 24 (`mise.toml`). CI pins Go 1.26 and Node 22.18 â
 - Web checks, in order: `cd frontend && npm run typecheck && npm run lint && npm run format:check && npm test && npm run build` (or `npm run check`). `lint` is oxlint and `format` is oxfmt, not ESLint/Prettier.
 - Single web test: `cd frontend && node --test src/lib/format.test.ts` (Node's built-in runner; no framework).
 - `npm test` runs co-located `*.test.ts` and covers pure logic only. Runtime imports must stay relative: Node does not resolve the `@/` alias (type-only alias imports are erased and fine). `npm run build` runs `tsc -b` then `vite build`, so it typechecks too.
-- Browser dev without dekit: start the API first (`go run ./cmd/ourboros server`, 127.0.0.1:8080), then `cd frontend && npm run dev` (127.0.0.1:1420, strict port). Vite proxies `/api/...` subpaths and `/health`; exact `/api` is the API-playground page, not the API.
+- Browser dev without dekit: start the API first (`go run ./cmd/ourboros server --data-dir .dev-data`, 127.0.0.1:8080), then `cd frontend && npm run dev` (127.0.0.1:1420, strict port). Vite proxies `/api/...` subpaths and `/health`; exact `/api` is the API-playground page, not the API.
 - Docker dev: `docker compose -f docker-compose.dev.yml up` binds 0.0.0.0 and requires `OURBOROS_TOKEN` (default `ourboros-dev-token`).
-- Serve built UI from Go: `cd frontend && npm run build`, then `go run ./cmd/ourboros server --webui ./frontend/dist`. Add `--no-auto-rclone` to skip starting rclone.
+- Serve built UI from Go: `cd frontend && npm run build`, then `go run ./cmd/ourboros server --webui ./frontend/dist --data-dir .dev-data`. Add `--no-auto-rclone` to skip starting rclone.
 - Format Go with `gofmt -w cmd internal`; format web with `npm run format`.
 - TypeScript is `verbatimModuleSyntax` + `erasableSyntaxOnly`: use `import type` and avoid enums/namespaces/parameter properties, which cannot be stripped at runtime.
 
@@ -50,6 +50,7 @@ Toolchain is Go 1.26 and Node 24 (`mise.toml`). CI pins Go 1.26 and Node 22.18 â
 - `internal/httpapi` must call use cases through `internal/service`; never bypass it to manipulate domain stores. The scheduler is a domain consumer and may use `Workspace`/`Jobs` directly. `internal/service` stays transport-independent (no `net/http`).
 - Dangerous operations (`sync`, `move`, `bisync`, delete, purge, mount) must show source, target and impact in the UI before running. A first bisync run needs explicit resync confirmation.
 - `workspace.json` and `settings.json` carry a schema version and are written atomically. Sync-task writes use revision-based optimistic concurrency; stale revisions return 409.
+- The default data dir is the Ourboros executable's directory (not macOS Application Support, XDG, etc.): settings, workspace, `ourboros.db`, logs and managed rclone versions live there. Docker fixes it with `OURBOROS_DATA_DIR=/app/data`; dekit and `go run` use `--data-dir .dev-data`.
 - rclone may be missing: the service must still start, and rclone-dependent operations return a diagnosable not-ready state. Never overwrite a rclone installed by a system package manager; the Docker image bundles the official binary under `/usr/local/bin/rclone`.
 - rclone's bandwidth limiter is process-global: `jobs.Store` applies the smallest running task bwlimit via `core/bwlimit` and resets to `off` when none remain. `max_transfer` is per-call through `_config` with `CutoffMode=HARD`.
 - An explicit `--webui` path without `index.html` is a startup error. Without the flag, the server runs API-only unless `webui.Discover()` finds a bundled UI.
