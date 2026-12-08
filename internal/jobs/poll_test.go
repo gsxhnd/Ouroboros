@@ -202,8 +202,8 @@ func TestPollExpiresJobWhenRcloneDisappears(t *testing.T) {
 		t.Logf("stop: %v", err)
 	}
 	store, got := runPoll(t, rc, 7, 0)
-	if got != nil {
-		t.Fatalf("an expired job is not a finished result: %+v", got)
+	if got == nil || got.snapshot.Status != StatusExpired {
+		t.Fatalf("expired job was not persisted: %+v", got)
 	}
 	if status := store.jobs["j"].snapshot.Status; status != StatusExpired {
 		t.Fatalf("status = %q, want expired", status)

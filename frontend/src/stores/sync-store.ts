@@ -212,8 +212,11 @@ export function subscribeSyncJobs(): () => void {
           jobs: upsertJob(useSyncStore.getState().jobs, snapshot),
         })
         // 一次运行落定后刷新“每任务最近一次执行”，任务卡片的概览随之更新。
+        // 同时回拉任务文档：last_result、单次计划触发后的 schedule/next_run
+        // 都在服务端收尾时发生变化，不刷新会一直显示旧状态。
         if (TERMINAL_JOB_STATUSES.has(snapshot.status)) {
           void useRunsStore.getState().loadLatest()
+          void useSyncStore.getState().load()
         }
       } else {
         void useSyncStore.getState().loadJobs()

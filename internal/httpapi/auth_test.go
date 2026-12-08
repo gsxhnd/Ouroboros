@@ -25,6 +25,17 @@ func TestAuthDisabledOnLoopback(t *testing.T) {
 	}
 }
 
+func TestAuthDisabledStillRejectsForeignOrigin(t *testing.T) {
+	handler := newTestHandler(authState(t, ""))
+	req := httptest.NewRequest(http.MethodPost, "/api/rclone/scan", nil)
+	req.Header.Set("Origin", "https://evil.example")
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("cross-origin POST on an unauthenticated instance = %d, want 403", res.Code)
+	}
+}
+
 func TestAuthRejectsMissingToken(t *testing.T) {
 	handler := newTestHandler(authState(t, "secret"))
 	status, body := send(handler, http.MethodGet, "/api/system/info", "")

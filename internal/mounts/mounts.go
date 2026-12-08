@@ -62,11 +62,25 @@ func (s *Supervisor) List() []Snapshot {
 		mounts = append(mounts, Snapshot{
 			EdgeID: edge.ID,
 			Status: StatusStopped,
-			Source: edge.Source,
-			Target: edge.Target,
+			Source: s.nodeDisplay(doc, edge.Source),
+			Target: s.nodeDisplay(doc, edge.Target),
 		})
 	}
 	return mounts
+}
+
+// nodeDisplay keeps snapshots consistent before a mount starts: the API
+// exposes display strings after Start, not internal node IDs.
+func (s *Supervisor) nodeDisplay(doc workspace.Document, nodeID string) string {
+	node := doc.Node(nodeID)
+	if node == nil {
+		return nodeID
+	}
+	locator, err := node.Locator(s.ws.Home())
+	if err != nil {
+		return nodeID
+	}
+	return locator.Display()
 }
 
 func (s *Supervisor) IsActive(edgeID string) bool {

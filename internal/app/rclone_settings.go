@@ -47,8 +47,11 @@ func rcloneSettingsFrom(doc settings.Document, cfg Config) rclone.Settings {
 // supervisor, skipping every field the CLI pinned for this process.
 func (s *State) ApplySettings(doc settings.Document) {
 	s.Rclone.UpdateSettings(func(out *rclone.Settings) {
-		if !s.CLIBinOverride && doc.RcloneBin != nil {
-			out.Bin = *doc.RcloneBin
+		if !s.CLIBinOverride {
+			out.Bin = "rclone"
+			if doc.RcloneBin != nil && *doc.RcloneBin != "" {
+				out.Bin = *doc.RcloneBin
+			}
 		}
 		if !s.CLIConfigOverride {
 			out.Config = ""

@@ -167,3 +167,41 @@ func errorMessage(err *string) string {
 	}
 	return *err
 }
+
+// reconcileInterruptedRuns brings workspace.last_result in line with history
+// after a crash or an unclean shutdown. history.Open has already rewritten
+// leftover "running" rows to "interrupted"; without this pass the task cards
+// would keep showing an older successful result.
+func reconcileInterruptedRuns(ws *workspace.Store, hist *history.Store) {
+	if ws == nil || hist == nil {
+		return
+	}
+	runs, err := hist.LatestByTask()
+	if err != nil {
+		slog.Warn("could not read interrupted runs", "err", err)
+		return
+	}
+	doc := ws.Get()
+	for _, run := range runs {
+		if run.Status != history.StatusInterrupted {
+			continue
+		}
+		if edge := doc.Edge(run.TaskID); edge != nil && edge.Sync != nil && edge.Sync.LastResult != nil &&
+			edge.Sync.LastResult.JobID == run.ID && edge.Sync.LastResult.Status == run.Status {
+			continue
+		}
+		var message *string
+		if run.Error != "" {
+			text := run.Error
+			message = &text
+		}
+		if _, err := ws.RecordJobResult(run.TaskID, workspace.LastResult{
+			JobID:      run.ID,
+			Status:     run.Status,
+			FinishedAt: run.FinishedAt,
+			Error:      message,
+		}, nil); err != nil {
+			slog.Warn("could not reconcile interrupted run", "task", run.TaskID, "job", run.ID, "err", err)
+		}
+	}
+}

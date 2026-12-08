@@ -20,7 +20,11 @@ type session struct {
 	auth   *Auth
 	info   VersionInfo
 	binary string
-	child  *childProc
+	config string
+	// settingsRCURL is the raw configured URL at start time. Comparing it with
+	// current settings lets Status report that a restart is needed.
+	settingsRCURL string
+	child         *childProc
 }
 
 type Supervisor struct {
@@ -134,12 +138,14 @@ func (s *Supervisor) Start(ctx context.Context) (Status, error) {
 		return Status{}, core.AlreadyRunning()
 	}
 	s.inner.session = &session{
-		mode:   mode,
-		rcURL:  rcURL,
-		auth:   auth,
-		info:   info,
-		binary: binary,
-		child:  child,
+		mode:          mode,
+		rcURL:         rcURL,
+		auth:          auth,
+		info:          info,
+		binary:        binary,
+		config:        settings.Config,
+		settingsRCURL: settings.RCURL,
+		child:         child,
 	}
 	s.mu.Unlock()
 	slog.Info("rclone rc is ready", "version", info.Version, "mode", mode)
@@ -239,13 +245,35 @@ func (s *Supervisor) statusLocked() Status {
 	}
 	status.Running = true
 	status.Binary = s.inner.session.binary
+	status.Config = nil
+	if s.inner.session.config != "" {
+		config := s.inner.session.config
+		status.Config = &config
+	}
 	mode := s.inner.session.mode
 	status.Mode = &mode
 	applyVersion(&status, s.inner.session.info)
 	if endpoint := PublicEndpoint(s.inner.session.rcURL); endpoint != "" {
 		status.Endpoint = &endpoint
 	}
+	status.RestartRequired = restartRequired(s.inner.session, s.inner.settings)
 	return status
+}
+
+// restartRequired reports settings that no longer match the live session.
+// Saving a new binary or RC URL only updates settings; the running process
+// keeps using its original values until Stop/Start.
+func restartRequired(session *session, settings Settings) bool {
+	if session == nil {
+		return false
+	}
+	if session.binary != settings.Bin {
+		return true
+	}
+	if session.settingsRCURL != settings.RCURL {
+		return true
+	}
+	return session.config != settings.Config
 }
 
 func applyVersion(status *Status, info VersionInfo) {
@@ -309,6 +337,9 @@ type Status struct {
 	GoVersion *string `json:"go_version,omitempty"`
 	Linking   *string `json:"linking,omitempty"`
 	Beta      *bool   `json:"beta,omitempty"`
+	// RestartRequired means settings changed but the live session still runs
+	// with the previous binary/RC endpoint/config.
+	RestartRequired bool `json:"restart_required,omitempty"`
 }
 
 type Settings struct {

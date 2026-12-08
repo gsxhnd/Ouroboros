@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"testing"
+	"time"
 )
 
 func TestCreateSyncTaskReusesNodes(t *testing.T) {
@@ -84,6 +85,150 @@ func TestCreateSyncTaskValidation(t *testing.T) {
 		Target:    TaskEndpoint{Kind: "remote", Remote: "archive", Path: "other"},
 	}, nil, false); err == nil {
 		t.Fatal("expected duplicate name conflict")
+	}
+}
+
+func TestCreateOnceScheduleComputesNextRun(t *testing.T) {
+	store := newTaskStore(t)
+	source := tempLocalDir(t)
+	target := tempLocalDir(t)
+	at := time.Now().UTC().Add(2 * time.Minute).Truncate(time.Second)
+	enabled := true
+	task, _, err := store.CreateSyncTask(CreateSyncTask{
+		Revision:  0,
+		Name:      "once",
+		Operation: OpCopy,
+		Source:    TaskEndpoint{Kind: "local", Path: source},
+		Target:    TaskEndpoint{Kind: "local", Path: target},
+		Schedule:  &Schedule{Mode: ModeOnce, At: &at, Timezone: "UTC", Enabled: true},
+		Enabled:   &enabled,
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.NextRun == nil || !task.NextRun.Equal(at) {
+		t.Fatalf("next_run = %v, want %v", task.NextRun, at)
+	}
+}
+
+func TestCreateOnceScheduleRejectsPast(t *testing.T) {
+	store := newTaskStore(t)
+	source := tempLocalDir(t)
+	target := tempLocalDir(t)
+	at := time.Now().UTC().Add(-time.Minute)
+	if _, _, err := store.CreateSyncTask(CreateSyncTask{
+		Revision:  0,
+		Name:      "past-once",
+		Operation: OpCopy,
+		Source:    TaskEndpoint{Kind: "local", Path: source},
+		Target:    TaskEndpoint{Kind: "local", Path: target},
+		Schedule:  &Schedule{Mode: ModeOnce, At: &at, Timezone: "UTC", Enabled: true},
+	}, nil, false); err == nil {
+		t.Fatal("expected a past one-shot schedule to be rejected")
+	}
+}
+
+func TestPatchScheduleRecomputesNextRun(t *testing.T) {
+	store := newTaskStore(t)
+	source := tempLocalDir(t)
+	target := tempLocalDir(t)
+	preset := PresetDaily
+	task, _, err := store.CreateSyncTask(CreateSyncTask{
+		Revision:  0,
+		Name:      "timed",
+		Operation: OpCopy,
+		Source:    TaskEndpoint{Kind: "local", Path: source},
+		Target:    TaskEndpoint{Kind: "local", Path: target},
+		Schedule: &Schedule{
+			Mode: ModePreset, Preset: &preset, Minute: intPtr(0), Hour: intPtr(3),
+			Timezone: "UTC", Enabled: true,
+		},
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.NextRun == nil {
+		t.Fatal("create should compute next_run")
+	}
+
+	weekly := PresetWeekly
+	schedule := Schedule{
+		Mode: ModePreset, Preset: &weekly, Minute: intPtr(0), Hour: intPtr(4),
+		Weekday: intPtr(5), Timezone: "UTC", Enabled: true,
+	}
+	updated, _, err := store.PatchSyncTask(task.ID, PatchSyncTask{
+		Revision: store.Get().Revision,
+		Schedule: &schedule,
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The exact instant depends on the test's wall clock; what matters is
+	// that the old daily 03:00 next_run was replaced with a new one.
+	if updated.NextRun == nil || updated.NextRun.Equal(*task.NextRun) {
+		t.Fatalf("next_run was not recomputed: %v (old %v)", updated.NextRun, task.NextRun)
+	}
+
+	disabled := false
+	updated, _, err = store.PatchSyncTask(task.ID, PatchSyncTask{
+		Revision: store.Get().Revision,
+		Enabled:  &disabled,
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.NextRun != nil {
+		t.Fatalf("disabled task kept next_run: %v", updated.NextRun)
+	}
+	enabled := true
+	updated, _, err = store.PatchSyncTask(task.ID, PatchSyncTask{
+		Revision: store.Get().Revision,
+		Enabled:  &enabled,
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.NextRun == nil {
+		t.Fatal("re-enabled task did not recompute next_run")
+	}
+}
+
+func TestDeleteTaskKeepsManualNode(t *testing.T) {
+	store := newTaskStore(t)
+	manualPath := tempLocalDir(t)
+	doc, err := store.CreateNode(CreateNode{
+		Kind: NodeLocal, Label: "My Manual Node", LocalPath: &manualPath,
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manualID := doc.Nodes[0].ID
+	target := tempLocalDir(t)
+	task, _, err := store.CreateSyncTask(CreateSyncTask{
+		Revision:  doc.Revision,
+		Name:      "reuse-manual",
+		Operation: OpCopy,
+		Source:    TaskEndpoint{Kind: "local", Path: manualPath},
+		Target:    TaskEndpoint{Kind: "local", Path: target},
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DeleteSyncTask(task.ID, store.Get().Revision); err != nil {
+		t.Fatal(err)
+	}
+	doc = store.Get()
+	found := false
+	for _, node := range doc.Nodes {
+		if node.ID == manualID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("manually created node was removed: %+v", doc.Nodes)
+	}
+	if len(doc.Nodes) != 1 {
+		t.Fatalf("auto-created target node was kept: %+v", doc.Nodes)
 	}
 }
 

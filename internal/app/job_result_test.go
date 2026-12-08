@@ -18,6 +18,68 @@ import (
 	"github.com/gsxhnd/ourboros/internal/workspace"
 )
 
+func TestReconcileInterruptedRunsUpdatesLastResult(t *testing.T) {
+	dir := t.TempDir()
+	local := filepath.Join(dir, "src")
+	target := filepath.Join(dir, "dst")
+	for _, p := range []string{local, target} {
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws, err := workspace.LoadOrCreate(filepath.Join(dir, "workspace.json"), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, _, err := ws.CreateSyncTask(workspace.CreateSyncTask{
+		Name:      "interrupted",
+		Operation: workspace.OpCopy,
+		Source:    workspace.TaskEndpoint{Kind: "local", Path: local},
+		Target:    workspace.TaskEndpoint{Kind: "local", Path: target},
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(dir, "history.db")
+	hist, err := history.Open(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := hist.Start(history.Run{
+		ID:        "run-1",
+		TaskID:    task.ID,
+		Status:    history.StatusRunning,
+		StartedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := hist.Close(); err != nil {
+		t.Fatal(err)
+	}
+	hist, err = history.Open(db) // repairs the running row to interrupted
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hist.Close() }()
+
+	reconcileInterruptedRuns(ws, hist)
+	doc := ws.Get()
+	edge := doc.Edge(task.ID)
+	if edge == nil || edge.Sync == nil || edge.Sync.LastResult == nil {
+		t.Fatalf("last_result missing: %+v", edge)
+	}
+	last := edge.Sync.LastResult
+	if last.JobID != "run-1" || last.Status != history.StatusInterrupted || last.FinishedAt == nil || last.Error == nil {
+		t.Fatalf("unexpected last_result: %+v", last)
+	}
+
+	revision := doc.Revision
+	reconcileInterruptedRuns(ws, hist)
+	if got := ws.Get().Revision; got != revision {
+		t.Fatalf("reconcile was not idempotent: revision %d -> %d", revision, got)
+	}
+}
+
 func TestRecordJobResultStoresOutcomeOnTheTask(t *testing.T) {
 	dir := t.TempDir()
 	local := filepath.Join(dir, "src")

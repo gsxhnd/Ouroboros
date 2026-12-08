@@ -479,6 +479,7 @@
     "rcUrlPlaceholder": "http://127.0.0.1:5572，留空使用托管 rcd",
     "autoStart": "启动 Ourboros 时自动连接 / 拉起 rclone",
     "autoStartHint": "默认关闭：只有手动点「启动 / 连接」时才会拉起 rclone。",
+    "restartRequired": "已保存；停止并重新启动 rclone 后才会生效。",
     "saveSettings": "保存设置",
     "updatedAt": "更新于 {{time}}",
     "binaryTitle": "rclone 可执行文件",

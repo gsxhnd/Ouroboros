@@ -101,6 +101,50 @@ func TestTickContinuesPastBrokenUnit(t *testing.T) {
 	}
 }
 
+func TestTickSkipsDueTaskWhenRcloneNotReady(t *testing.T) {
+	home := t.TempDir()
+	source := filepath.Join(home, "src")
+	target := filepath.Join(home, "dst")
+	for _, dir := range []string{source, target} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ws, err := workspace.LoadOrCreate(filepath.Join(home, "workspace.json"), home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preset := workspace.PresetDaily
+	task, _, err := ws.CreateSyncTask(workspace.CreateSyncTask{
+		Name:      "due",
+		Operation: workspace.OpCopy,
+		Source:    workspace.TaskEndpoint{Kind: "local", Path: source},
+		Target:    workspace.TaskEndpoint{Kind: "local", Path: target},
+		Schedule: &workspace.Schedule{
+			Mode: workspace.ModePreset, Preset: &preset, Timezone: "UTC", Enabled: true,
+		},
+	}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().UTC().Add(-time.Minute)
+	if err := ws.SetNextRun(task.ID, &past); err != nil {
+		t.Fatal(err)
+	}
+	jobStore := jobs.New(context.Background(), events.New(), nil, nil, nil)
+	if err := tick(ws, jobStore); err != nil {
+		t.Fatal(err)
+	}
+	after := ws.Get()
+	edge := after.Edge(task.ID)
+	if edge == nil || edge.Sync == nil || edge.Sync.NextRun == nil || !edge.Sync.NextRun.Equal(past) {
+		t.Fatalf("next_run changed without a ready rclone: %+v", edge)
+	}
+	if got := jobStore.List(); len(got) != 0 {
+		t.Fatalf("a job was started while rclone was not ready: %+v", got)
+	}
+}
+
 func TestNextRunOnce(t *testing.T) {
 	future := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 	past := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
@@ -114,12 +158,14 @@ func TestNextRunOnce(t *testing.T) {
 		t.Fatalf("next %v, want %v", next, future)
 	}
 
+	// A past one-shot is still returned so an enabled legacy schedule can be
+	// caught up by the scheduler, instead of being silently dropped.
 	next, err = NextRunAt(workspace.Schedule{Mode: workspace.ModeOnce, At: &past, Timezone: "UTC", Enabled: true}, from)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next != nil {
-		t.Fatalf("past once should not schedule, got %v", next)
+	if next == nil || !next.Equal(past) {
+		t.Fatalf("past once = %v, want %v", next, past)
 	}
 
 	if _, err = NextRunAt(workspace.Schedule{Mode: workspace.ModeOnce, Timezone: "UTC", Enabled: true}, from); err == nil {

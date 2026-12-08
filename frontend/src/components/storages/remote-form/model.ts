@@ -10,7 +10,43 @@ export type BuildResult =
   | { ok: true; parameters: Record<string, unknown> }
   | { ok: false; error: FieldError; name: string }
 
-/** 密码和密钥不回显。主机、用户名虽然被 rclone 标成 sensitive，仍然明文填写。 */
+/** 与后端 Provider 白名单保持一致：这些 sensitive 字段是端点元数据，可以明文展示。
+ * 其余 sensitive/password 字段（sas_url、connection_string、authorization 等）
+ * 一律当做凭据，编辑时留空表示保留已存值。 */
+const PUBLIC_SENSITIVE_OPTIONS = new Set([
+  "host",
+  "user",
+  "username",
+  "account",
+  "account_id",
+  "url",
+  "api_url",
+  "domain",
+  "tenant",
+  "client_id",
+  "service_principal_name",
+  "workstation",
+  "spn",
+  "msi_object_id",
+  "msi_client_id",
+  "msi_mi_res_id",
+  "namespace",
+  "compartment",
+  "root_folder_slug",
+  "base_folder_uuid",
+  "root_folder_id",
+  "workspace_id",
+  "cloud_name",
+  "apple_id",
+  "email",
+  "plex_username",
+  "root_id",
+  "deleted_id",
+  "app_id",
+  "team_drive",
+  "namenode",
+])
+
 export function isCredential(option: RemoteOption) {
   if (option.password) {
     return true
@@ -18,7 +54,7 @@ export function isCredential(option: RemoteOption) {
   if (!option.sensitive) {
     return false
   }
-  return /key|secret|token|pass/i.test(option.name)
+  return !PUBLIC_SENSITIVE_OPTIONS.has(option.name.toLowerCase())
 }
 
 /** rclone 用逗号分隔的 Provider 过滤；`!` 开头表示排除。 */

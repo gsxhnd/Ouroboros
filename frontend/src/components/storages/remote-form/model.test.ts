@@ -33,9 +33,25 @@ test("isCredential hides passwords and secret-looking sensitive fields only", ()
     true
   )
   assert.equal(isCredential(option({ name: "token", sensitive: true })), true)
+  // These carry credentials even though their names do not match the old
+  // key/secret/token/pass heuristic.
+  for (const name of [
+    "sas_url",
+    "connection_string",
+    "authorization",
+    "access_grant",
+    "cookies",
+    "session_id",
+  ]) {
+    assert.equal(isCredential(option({ name, sensitive: true })), true, name)
+  }
   // rclone marks host and user as sensitive too, but they are shown in plain text.
   assert.equal(isCredential(option({ name: "host", sensitive: true })), false)
   assert.equal(isCredential(option({ name: "user", sensitive: true })), false)
+  assert.equal(
+    isCredential(option({ name: "api_url", sensitive: true })),
+    false
+  )
   assert.equal(isCredential(option({ name: "region" })), false)
 })
 

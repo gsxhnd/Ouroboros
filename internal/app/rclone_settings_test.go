@@ -81,6 +81,7 @@ func TestApplySettingsClearsRemovedValues(t *testing.T) {
 	state := newTestState(t, Config{})
 	state.ApplySettings(func() settings.Document {
 		d := settings.DefaultDocument()
+		d.RcloneBin = ptr("/a/rclone")
 		d.RcloneConfig = ptr("/a.conf")
 		d.RcloneRCURL = ptr("http://127.0.0.1:1")
 		return d
@@ -88,7 +89,7 @@ func TestApplySettingsClearsRemovedValues(t *testing.T) {
 	state.ApplySettings(settings.DefaultDocument())
 
 	got := state.Rclone.Settings()
-	if got.Config != "" || got.RCURL != "" {
+	if got.Bin != "rclone" || got.Config != "" || got.RCURL != "" {
 		t.Fatalf("cleared values still set: %+v", got)
 	}
 }

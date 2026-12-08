@@ -346,6 +346,35 @@ test("schedulePayload falls back on malformed values instead of sending them", (
   } as never)
 })
 
+test("initialFormFor keeps a once schedule and its local time", () => {
+  // Local constructor avoids depending on the CI timezone.
+  const at = new Date(2026, 4, 6, 14, 30, 0)
+  const task = {
+    name: "once",
+    operation: "copy",
+    source: { kind: "local", path: "/a" },
+    target: { kind: "local", path: "/b" },
+    schedule: {
+      mode: "once",
+      at: at.toISOString(),
+      timezone: "UTC",
+      enabled: true,
+    },
+    enabled: true,
+    destructive: false,
+    impact: "",
+  } as unknown as SyncTask
+  const form = initialFormFor(task)
+  assert.equal(form.schedule, "once")
+  assert.equal(form.scheduleDate, "2026-05-06")
+  assert.equal(form.scheduleHour, "14")
+  assert.equal(form.scheduleMinute, "30")
+
+  const payload = schedulePayload(form)
+  assert.equal(payload.mode, "once")
+  assert.equal(payload.at, at.toISOString())
+})
+
 test("initialFormFor prefills schedule time details from the task", () => {
   const task = {
     name: "timed",

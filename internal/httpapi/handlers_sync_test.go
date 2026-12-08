@@ -174,9 +174,12 @@ func TestSyncTaskRunGuards(t *testing.T) {
 		t.Fatalf("run without rclone should 503, got %d", status)
 	}
 
-	// 禁用的任务不能运行
-	if _, body = send(handler, http.MethodPatch, "/api/sync/tasks/"+taskID, `{"revision": 2, "enabled": false}`); len(body) == 0 {
-		t.Fatal("patch disabled failed")
+	// 启动失败现在也会写 last_result，因此 revision 已经前进；按当前值提交。
+	_, listBody := send(handler, http.MethodGet, "/api/sync/tasks", "")
+	revision := strconv.Itoa(int(listBody["revision"].(float64)))
+	status, body = send(handler, http.MethodPatch, "/api/sync/tasks/"+taskID, `{"revision": `+revision+`, "enabled": false}`)
+	if status != http.StatusOK {
+		t.Fatalf("patch disabled: %d %v", status, body)
 	}
 	status, body = send(handler, http.MethodPost, "/api/sync/tasks/"+taskID+"/run", "")
 	if status != http.StatusConflict {

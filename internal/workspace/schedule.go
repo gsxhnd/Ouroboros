@@ -128,6 +128,37 @@ func CronParser() cron.Parser {
 	return cron.NewParser(cron.SecondOptional | cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
 }
 
+// NextAt returns the next occurrence of the schedule at or after from.
+// A one-shot schedule returns its absolute instant even when it is already
+// past: callers use that to catch up an enabled once schedule that the
+// scheduler has not recorded yet. A disabled schedule returns nil.
+func (s Schedule) NextAt(from time.Time) (*time.Time, error) {
+	if !s.Enabled {
+		return nil, nil
+	}
+	if s.Mode == ModeOnce {
+		if s.At == nil {
+			return nil, core.InvalidRequest("once schedule requires a time")
+		}
+		at := s.At.UTC()
+		return &at, nil
+	}
+	expression, err := s.CronExpression()
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := CronParser().Parse(expression)
+	if err != nil {
+		return nil, core.InvalidRequest("invalid cron expression: " + err.Error())
+	}
+	location, err := time.LoadLocation(s.Timezone)
+	if err != nil {
+		return nil, core.InvalidRequest("invalid timezone " + s.Timezone)
+	}
+	next := parsed.Next(from.In(location)).UTC()
+	return &next, nil
+}
+
 type Schedule struct {
 	Mode   ScheduleMode    `json:"mode"`
 	Preset *SchedulePreset `json:"preset,omitempty"`

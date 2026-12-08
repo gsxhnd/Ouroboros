@@ -7,14 +7,15 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/gsxhnd/ourboros/internal/core"
 	"github.com/gsxhnd/ourboros/internal/jobs"
 	"github.com/gsxhnd/ourboros/internal/paths"
 	"github.com/gsxhnd/ourboros/internal/workspace"
 )
 
 func Run(ctx context.Context, ws *workspace.Store, jobStore *jobs.Store) {
-	ticker := time.NewTicker(15 * time.Second)
+	// Presets support second-level time details and one-shot times are
+	// absolute instants, so evaluate at the same granularity.
+	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
 		select {
@@ -107,8 +108,29 @@ func runDue(ws *workspace.Store, jobStore *jobs.Store, unit runUnit) error {
 	if err != nil {
 		return err
 	}
+	if !jobStore.Ready() {
+		// Leave next_run in the past: the task runs on the first tick after the
+		// rclone session comes back, without recording a failed run each tick.
+		return nil
+	}
 	if _, err := jobStore.Start(unit.id, unit.operation, source, target, unit.options); err != nil {
 		slog.Warn("scheduled run failed to start", "id", unit.id, "err", err)
+		// Start has already persisted the failure. Do not retry every tick: a
+		// one-shot is consumed, and a recurring task waits for its next slot.
+		if unit.schedule.Mode == workspace.ModeOnce {
+			if err := ws.DisableSchedule(unit.id); err != nil {
+				slog.Warn("scheduled once run failed to start and could not disable its schedule", "id", unit.id, "err", err)
+			}
+		} else {
+			computed, nextErr := NextRunAt(unit.schedule, time.Now().UTC())
+			if nextErr != nil || computed == nil {
+				fallback := time.Now().UTC().Add(time.Hour)
+				computed = &fallback
+			}
+			if err := ws.SetNextRun(unit.id, computed); err != nil {
+				slog.Warn("scheduled run failed to start and could not advance next_run", "id", unit.id, "err", err)
+			}
+		}
 		return nil
 	}
 	// 单次计划触发即完成：停用计划并清掉 next_run，避免下个 tick 再次命中。
@@ -127,33 +149,8 @@ func runDue(ws *workspace.Store, jobStore *jobs.Store, unit runUnit) error {
 	return ws.SetNextRun(unit.id, computed)
 }
 
+// NextRunAt 保留给调度器测试与 tick 使用；具体计算在 workspace.Schedule.NextAt，
+// 这样创建工作区时也能把 next_run 一并算好。
 func NextRunAt(schedule workspace.Schedule, from time.Time) (*time.Time, error) {
-	if !schedule.Enabled {
-		return nil, nil
-	}
-	// 单次计划：到点即触发，时刻已过则不再调度。
-	if schedule.Mode == workspace.ModeOnce {
-		if schedule.At == nil {
-			return nil, core.InvalidRequest("once schedule requires a time")
-		}
-		if schedule.At.Before(from) {
-			return nil, nil
-		}
-		at := schedule.At.UTC()
-		return &at, nil
-	}
-	expression, err := schedule.CronExpression()
-	if err != nil {
-		return nil, err
-	}
-	parsed, err := workspace.CronParser().Parse(expression)
-	if err != nil {
-		return nil, core.InvalidRequest("invalid cron expression: " + err.Error())
-	}
-	location, err := time.LoadLocation(schedule.Timezone)
-	if err != nil {
-		return nil, core.InvalidRequest("invalid timezone " + schedule.Timezone)
-	}
-	next := parsed.Next(from.In(location)).UTC()
-	return &next, nil
+	return schedule.NextAt(from)
 }

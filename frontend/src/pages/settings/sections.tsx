@@ -15,7 +15,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { SwitchField } from "@/components/common/switch-field"
+import { WarningNote } from "@/components/common/notes"
 import { useSettingsDocument } from "@/hooks/use-settings"
+import { useRcloneStore } from "@/stores/rclone-store"
 import { formatTime } from "@/lib/format"
 import type { SettingsDocument, SettingsPatchBody } from "@/lib/types"
 
@@ -60,6 +62,7 @@ function ConnectionForm({
   onPatch: (body: SettingsPatchBody) => Promise<SettingsDocument>
 }) {
   const { t } = useTranslation()
+  const rcloneStatus = useRcloneStore((state) => state.status)
   const [rcUrl, setRcUrl] = useState(document.rclone_rc_url ?? "")
   const [autoStart, setAutoStart] = useState(document.auto_start)
   const [saving, setSaving] = useState(false)
@@ -71,6 +74,7 @@ function ConnectionForm({
         auto_start: autoStart,
         rclone_rc_url: rcUrl.trim() || null,
       })
+      void useRcloneStore.getState().refresh()
       toast.success(t("settings.saved"))
     } catch {
       // call() 已经弹出错误提示。
@@ -128,6 +132,9 @@ function ConnectionForm({
             })}
           </span>
         </div>
+        {rcloneStatus?.restart_required ? (
+          <WarningNote>{t("settings.restartRequired")}</WarningNote>
+        ) : null}
       </CardContent>
     </Card>
   )

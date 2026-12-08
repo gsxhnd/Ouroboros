@@ -127,6 +127,13 @@ func (s *Store) CreateSyncTask(req CreateSyncTask, remotes []string, remotesKnow
 		if req.Enabled != nil {
 			config.Enabled = *req.Enabled
 		}
+		now := time.Now().UTC()
+		if err := validateOneTimeSchedule(config.Schedule, now); err != nil {
+			return err
+		}
+		if err := applyNextRun(&config, now); err != nil {
+			return err
+		}
 		edge := Edge{ID: uuid.NewString(), Source: sourceID, Target: targetID, Kind: EdgeSync, Sync: &config}
 		doc.Edges = append(doc.Edges, edge)
 		created = taskFromEdge(*doc, edge)
@@ -161,6 +168,7 @@ func (s *Store) PatchSyncTask(id string, req PatchSyncTask, remotes []string, re
 		if edge == nil || edge.Kind != EdgeSync || edge.Sync == nil {
 			return core.NotFound("sync task " + id)
 		}
+		scheduleChanged := false
 		if req.Name != nil {
 			if strings.TrimSpace(*req.Name) == "" {
 				return core.InvalidRequest("sync task name must not be empty")
@@ -219,9 +227,22 @@ func (s *Store) PatchSyncTask(id string, req PatchSyncTask, remotes []string, re
 		}
 		if req.Schedule != nil {
 			edge.Sync.Schedule = *req.Schedule
+			scheduleChanged = true
 		}
 		if req.Enabled != nil {
 			edge.Sync.Enabled = *req.Enabled
+			scheduleChanged = true
+		}
+		if scheduleChanged {
+			now := time.Now().UTC()
+			if err := validateOneTimeSchedule(edge.Sync.Schedule, now); err != nil {
+				return err
+			}
+			// A schedule edit must invalidate the old next_run immediately; the
+			// scheduler otherwise fires once at the previous time.
+			if err := applyNextRun(edge.Sync, now); err != nil {
+				return err
+			}
 		}
 		if req.Source != nil {
 			if err := validateTaskEndpoint(*req.Source, remotes, remotesKnown, s.home); err != nil {
@@ -273,6 +294,39 @@ func (s *Store) DeleteSyncTask(id string, revision uint64) (Document, error) {
 		removeTaskOrphans(doc, edge.Source, edge.Target)
 		return nil
 	})
+}
+
+// validateOneTimeSchedule rejects a newly enabled one-shot schedule whose
+// instant has already passed. Legacy documents may still contain one, so this
+// check applies to create/patch input rather than Validate(), which also runs
+// on unrelated edits.
+func validateOneTimeSchedule(schedule Schedule, now time.Time) error {
+	if !schedule.Enabled || schedule.Mode != ModeOnce {
+		return nil
+	}
+	if schedule.At == nil {
+		return core.InvalidRequest("once schedule requires a time")
+	}
+	if !schedule.At.After(now) {
+		return core.InvalidRequest("once schedule time must be in the future")
+	}
+	return nil
+}
+
+// applyNextRun computes next_run at write time. This matters most for one-shot
+// schedules: if next_run stayed empty until the first scheduler tick, a
+// near-future one-shot could already be in the past by then and never fire.
+func applyNextRun(config *SyncConfig, now time.Time) error {
+	if !config.Enabled || !config.Schedule.Enabled {
+		config.NextRun = nil
+		return nil
+	}
+	next, err := config.Schedule.NextAt(now)
+	if err != nil {
+		return err
+	}
+	config.NextRun = next
+	return nil
 }
 
 // validateSyncTaskFields 校验任务名称、操作类型和限速/限额格式。

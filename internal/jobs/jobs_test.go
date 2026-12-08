@@ -7,6 +7,7 @@ import (
 
 	"github.com/gsxhnd/ourboros/internal/events"
 	"github.com/gsxhnd/ourboros/internal/paths"
+	"github.com/gsxhnd/ourboros/internal/rclone"
 	"github.com/gsxhnd/ourboros/internal/workspace"
 )
 
@@ -126,6 +127,32 @@ func TestWaitForTerminalHonorsContext(t *testing.T) {
 	}
 }
 
+// 启动时 rclone 不可用也要走完一遍持久化：历史行不能停在 running，
+// 任务卡片也不能继续显示上一次的 last_result。
+func TestStartFailureNotifiesFinish(t *testing.T) {
+	var started, finished int
+	var gotEdge string
+	var gotSnapshot Snapshot
+	store := New(context.Background(), events.New(), rclone.NewSupervisor(rclone.Settings{}),
+		func(Snapshot) { started++ },
+		func(edge string, snapshot Snapshot) {
+			gotEdge = edge
+			gotSnapshot = snapshot
+			finished++
+		})
+
+	_, err := store.Start("edge-1", workspace.OpCopy, locatorFor("/tmp/src", ""), locatorFor("/tmp/dst", ""), Options{})
+	if err == nil {
+		t.Fatal("expected a start failure while rclone is not running")
+	}
+	if started != 1 || finished != 1 {
+		t.Fatalf("callbacks started=%d finished=%d", started, finished)
+	}
+	if gotEdge != "edge-1" || gotSnapshot.Status != StatusFailed {
+		t.Fatalf("finish got (%q, %+v)", gotEdge, gotSnapshot)
+	}
+}
+
 // Stop 必须等 poller 退出（onFinish 写完工作区与历史）后再返回，否则调用方
 // 的清理流程会与收尾写入竞争同一个数据目录。
 func TestStopWaitsForPollerToSettle(t *testing.T) {
@@ -160,7 +187,10 @@ func TestStopFastPathWithoutRcloneJobID(t *testing.T) {
 	bus := events.New()
 	sub, done := bus.Subscribe()
 	defer done()
-	store := New(context.Background(), bus, nil, nil, nil)
+	var finished Snapshot
+	store := New(context.Background(), bus, nil, nil, func(_ string, snapshot Snapshot) {
+		finished = snapshot
+	})
 	store.jobs["j"] = &record{snapshot: Snapshot{ID: "j", EdgeID: "e", Status: StatusRunning}}
 	store.runningEdges["e"] = struct{}{}
 
@@ -173,6 +203,9 @@ func TestStopFastPathWithoutRcloneJobID(t *testing.T) {
 	}
 	if store.IsRunning("e") {
 		t.Fatal("edge lock must be released")
+	}
+	if finished.Status != StatusCancelled {
+		t.Fatalf("cancel fallback did not persist: %+v", finished)
 	}
 	select {
 	case ev := <-sub:

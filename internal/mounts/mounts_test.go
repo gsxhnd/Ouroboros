@@ -100,6 +100,21 @@ func TestWaitRunningKeepsAliveProcess(t *testing.T) {
 	}
 }
 
+// 未启动的挂载也应以可读端点返回，而不是内部节点 ID。
+func TestListUsesDisplayForStoppedMount(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "mnt")
+	ws := workspaceWithMountEdge(t, target)
+	store := New(events.New(), rclone.NewSupervisor(rclone.Settings{}), ws)
+
+	snapshots := store.List()
+	if len(snapshots) != 1 {
+		t.Fatalf("got %d snapshots", len(snapshots))
+	}
+	if snapshots[0].Source != "testsuite:" || snapshots[0].Target != target {
+		t.Fatalf("snapshot = %+v", snapshots[0])
+	}
+}
+
 // Start 在替身进程秒退时应当失败并暴露 stderr ……（此为行为锁）
 func TestStartReportsFailedSpawn(t *testing.T) {
 	widenStartGrace(t)

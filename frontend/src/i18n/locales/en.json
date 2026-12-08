@@ -485,6 +485,7 @@
     "rcUrlPlaceholder": "http://127.0.0.1:5572, leave empty for managed rcd",
     "autoStart": "Automatically connect to / start rclone when Ourboros starts",
     "autoStartHint": "Off by default: rclone only starts when you click \"Start / connect\".",
+    "restartRequired": "Saved. Stop and restart rclone for this change to take effect.",
     "saveSettings": "Save settings",
     "updatedAt": "Updated {{time}}",
     "binaryTitle": "rclone executable",

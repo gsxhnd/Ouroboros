@@ -119,10 +119,11 @@ func findOrCreateNode(doc *Document, e TaskEndpoint, home string) (string, error
 		path := normalized
 		id := uuid.NewString()
 		doc.Nodes = append(doc.Nodes, Node{
-			ID:        id,
-			Kind:      NodeLocal,
-			Label:     path,
-			LocalPath: &path,
+			ID:          id,
+			Kind:        NodeLocal,
+			Label:       path,
+			LocalPath:   &path,
+			AutoCreated: true,
 		})
 		return id, nil
 	case paths.KindRemote:
@@ -142,10 +143,11 @@ func findOrCreateNode(doc *Document, e TaskEndpoint, home string) (string, error
 		}
 		id := uuid.NewString()
 		doc.Nodes = append(doc.Nodes, Node{
-			ID:     id,
-			Kind:   NodeRemote,
-			Label:  name,
-			Remote: &Remote{Name: name, Path: relative},
+			ID:          id,
+			Kind:        NodeRemote,
+			Label:       name,
+			Remote:      &Remote{Name: name, Path: relative},
+			AutoCreated: true,
 		})
 		return id, nil
 	default:
@@ -162,8 +164,8 @@ func pathsValidateLocalEqual(raw, normalized string) bool {
 	return err == nil && cleaned == normalized
 }
 
-// removeTaskOrphans 删除给定节点中不再被任何边引用的节点。只有同步任务的端点
-// 节点会走到这里，手动通过节点 API 创建的孤立节点不受影响。
+// removeTaskOrphans 删除给定节点中不再被任何边引用、且由端点自动创建的节点。
+// 手动通过节点 API 创建的节点即使被任务/挂载复用，也会在边消失后保留。
 func removeTaskOrphans(doc *Document, nodeIDs ...string) {
 	for _, id := range nodeIDs {
 		if id == "" {
@@ -181,9 +183,12 @@ func removeTaskOrphans(doc *Document, nodeIDs ...string) {
 		}
 		nodes := make([]Node, 0, len(doc.Nodes))
 		for _, node := range doc.Nodes {
-			if node.ID != id {
-				nodes = append(nodes, node)
+			// Manual storage nodes are never auto-deleted, even when a task
+			// reused them and has now gone away.
+			if node.ID == id && node.AutoCreated {
+				continue
 			}
+			nodes = append(nodes, node)
 		}
 		doc.Nodes = nodes
 	}

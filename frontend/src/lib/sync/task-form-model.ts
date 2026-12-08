@@ -200,11 +200,15 @@ export function initialFormFor(task: SyncTask | null): FormState {
     }
   }
   const schedule = task.schedule
+  const onceTime =
+    schedule?.mode === "once" ? onceAtLocalTime(schedule.at) : null
   const choice: ScheduleChoice = !schedule?.enabled
     ? "manual"
-    : schedule.mode === "cron"
-      ? "cron"
-      : ((schedule.preset as SchedulePreset) ?? "daily")
+    : schedule.mode === "once"
+      ? "once"
+      : schedule.mode === "cron"
+        ? "cron"
+        : ((schedule.preset as SchedulePreset) ?? "daily")
   return {
     name: task.name,
     source: endpointToValue(task.source),
@@ -230,8 +234,8 @@ export function initialFormFor(task: SyncTask | null): FormState {
     advancedOpen: false,
     schedule: choice,
     scheduleSecond: String(schedule?.second ?? 0),
-    scheduleMinute: String(schedule?.minute ?? 0),
-    scheduleHour: String(schedule?.hour ?? 0),
+    scheduleMinute: String(schedule?.minute ?? onceTime?.minute ?? 0),
+    scheduleHour: String(schedule?.hour ?? onceTime?.hour ?? 0),
     scheduleWeekday: String(schedule?.weekday ?? 0),
     scheduleMonthDay: String(schedule?.month_day ?? 1),
     scheduleDate: onceAtLocalDate(schedule?.at),
@@ -272,6 +276,20 @@ function onceAtLocalDate(at: string | undefined): string {
     return ""
   }
   return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}`
+}
+
+/** once 的 at（RFC3339）转本地时分；非法返回 null。 */
+function onceAtLocalTime(
+  at: string | undefined
+): { hour: number; minute: number } | null {
+  if (!at) {
+    return null
+  }
+  const parsed = new Date(at)
+  if (Number.isNaN(parsed.getTime())) {
+    return null
+  }
+  return { hour: parsed.getHours(), minute: parsed.getMinutes() }
 }
 
 /** 把 once 的日期与时分拼成本地时刻；任一非法返回 null。 */

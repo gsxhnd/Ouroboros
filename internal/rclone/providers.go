@@ -93,6 +93,8 @@ func ParseProviders(body map[string]any) ([]Provider, error) {
 			Options:     make([]ProviderOption, 0, len(provider.Options)),
 		}
 		for _, option := range provider.Options {
+			// Hidden options are internal state and never rendered; PublicParameters
+			// only copies declared visible options, so their values cannot leak.
 			if option.Hide != 0 || option.Name == "" {
 				continue
 			}
@@ -173,17 +175,22 @@ func PublicParameters(providers []Provider, typeName string, body map[string]any
 	if match == nil {
 		return out
 	}
-	secret := map[string]struct{}{}
+	// Only copy values for declared, visible, non-credential options. This
+	// drops hidden options and any unknown keys in config/get rather than
+	// relying on a name blacklist, which missed fields like sas_url and
+	// service_account_credentials.
+	public := make(map[string]struct{}, len(match.Options))
 	for _, option := range match.Options {
 		if isCredential(option) {
-			secret[option.Name] = struct{}{}
+			continue
 		}
+		public[strings.ToLower(option.Name)] = struct{}{}
 	}
 	for key, value := range body {
 		if key == "type" {
 			continue
 		}
-		if _, hidden := secret[key]; hidden {
+		if _, ok := public[strings.ToLower(key)]; !ok {
 			continue
 		}
 		out[key] = value
@@ -191,20 +198,59 @@ func PublicParameters(providers []Provider, typeName string, body map[string]any
 	return out
 }
 
-// isCredential marks values that must not be sent back to the browser.
-// rclone also flags hosts and usernames as sensitive; those stay editable.
+// publicSensitiveOptions are the sensitive fields that are safe to show: they
+// identify the endpoint (host/user/account/path ids) instead of authenticating
+// to it. Everything else marked Sensitive is treated as a credential.
+var publicSensitiveOptions = map[string]struct{}{
+	"host":                   {},
+	"user":                   {},
+	"username":               {},
+	"account":                {},
+	"account_id":             {},
+	"url":                    {},
+	"api_url":                {},
+	"domain":                 {},
+	"tenant":                 {},
+	"client_id":              {},
+	"service_principal_name": {},
+	"workstation":            {},
+	"spn":                    {},
+	"msi_object_id":          {},
+	"msi_client_id":          {},
+	"msi_mi_res_id":          {},
+	"namespace":              {},
+	"compartment":            {},
+	"root_folder_slug":       {},
+	"base_folder_uuid":       {},
+	"root_folder_id":         {},
+	"workspace_id":           {},
+	"cloud_name":             {},
+	"apple_id":               {},
+	"email":                  {},
+	"plex_username":          {},
+	"root_id":                {},
+	"deleted_id":             {},
+	"app_id":                 {},
+	"team_drive":             {},
+	"namenode":               {},
+}
+
+// isCredential marks values that must not be sent back to the browser. Hosts,
+// usernames and path identifiers are deliberately allowlisted: rclone marks
+// them sensitive for logging but they are endpoint metadata, not secrets.
 func isCredential(option ProviderOption) bool {
-	if option.Password {
+	return isCredentialFields(option.Name, option.Password, option.Sensitive)
+}
+
+func isCredentialFields(name string, password, sensitive bool) bool {
+	if password {
 		return true
 	}
-	if !option.Sensitive {
+	if !sensitive {
 		return false
 	}
-	name := strings.ToLower(option.Name)
-	for _, part := range []string{"key", "secret", "token", "pass"} {
-		if strings.Contains(name, part) {
-			return true
-		}
+	if _, safe := publicSensitiveOptions[strings.ToLower(name)]; safe {
+		return false
 	}
-	return false
+	return true
 }

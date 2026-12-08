@@ -108,6 +108,13 @@ func (s *Store) IsRunning(edgeID string) bool {
 	return ok
 }
 
+// Ready reports whether the shared rclone session is usable. The scheduler
+// checks it before launching a due task so a stopped rclone does not create a
+// failed run (and notification) on every tick.
+func (s *Store) Ready() bool {
+	return s.rc != nil && s.rc.Status().Running
+}
+
 func (s *Store) fail(id, message string) {
 	s.mu.Lock()
 	edgeID := ""
@@ -156,15 +163,20 @@ func (s *Store) transition(id, edgeID string, status Status, message *string, pr
 	return snapshot, true, nil
 }
 
-// finish transitions a job and publishes the terminal snapshot. It is used by
-// paths that do not persist a result (start failures, rclone disappearing,
-// cancel fallback); normal completion persists first through finishAndNotify.
+// finish transitions a job to a terminal state, persists it through onFinish
+// and publishes the snapshot. It is used by paths without captured logs (start
+// failures, rclone disappearing, cancel fallback); finishAndNotify additionally
+// captures transfer and dry-run logs before transitioning.
 func (s *Store) finish(id, edgeID string, status Status, message *string, progress *Progress, log []LogEntry) (Snapshot, error) {
 	snapshot, changed, err := s.transition(id, edgeID, status, message, progress, log, false)
 	if err != nil {
 		return snapshot, err
 	}
 	if changed {
+		// Every terminal transition must reach onFinish, including start
+		// failures, rclone disappearing and the cancel fallback. Otherwise the
+		// history row stays "running" and the task's last_result is stale.
+		s.notifyFinished(edgeID, snapshot)
 		s.emit(snapshot)
 	}
 	return snapshot, nil

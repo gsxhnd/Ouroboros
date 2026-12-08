@@ -11,26 +11,30 @@ import (
 // withAuth protects the typed API when the server is exposed beyond loopback
 // (--auth-token set). The token comes from the Authorization: Bearer header,
 // with an access_token query fallback for EventSource, which cannot set
-// headers. Comparison is constant-time. With an empty token the middleware is
-// a passthrough, keeping local-browser behavior unchanged.
+// headers. Comparison is constant-time. Origin is checked for every API
+// request, including tokenless loopback mode, because simple cross-origin
+// POSTs can reach state-changing endpoints that accept an empty body.
 func withAuth(token string, origins []string, next http.Handler) http.Handler {
-	if token == "" {
-		return next
-	}
 	allowed := map[string]struct{}{}
 	for _, origin := range origins {
 		allowed[origin] = struct{}{}
 	}
 	expected := []byte(token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Origin is checked even when no token is configured: a malicious page
+		// can still reach a loopback-only instance with a simple cross-origin
+		// POST, and several state-changing endpoints accept an empty body.
 		if !originAllowed(r, allowed) {
 			writeAPIError(w, http.StatusForbidden, "forbidden", "cross-origin requests are not allowed", map[string]any{})
 			return
 		}
-		if bearerToken(r) == "" || subtle.ConstantTimeCompare([]byte(bearerToken(r)), expected) != 1 {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="ourboros"`)
-			writeError(w, core.Unauthorized())
-			return
+		if token != "" {
+			provided := bearerToken(r)
+			if provided == "" || subtle.ConstantTimeCompare([]byte(provided), expected) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="ourboros"`)
+				writeError(w, core.Unauthorized())
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -78,7 +82,7 @@ func withCORS(origins []string, next http.Handler) http.Handler {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Vary", "Origin")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Accept, Authorization")
 			}
 		}
 		if r.Method == http.MethodOptions {

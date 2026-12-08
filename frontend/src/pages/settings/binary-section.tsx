@@ -4,7 +4,7 @@ import { DownloadIcon, RefreshCcwIcon, SaveIcon, TrashIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
-import { EmptyHint } from "@/components/common/notes"
+import { EmptyHint, WarningNote } from "@/components/common/notes"
 import { Stagger } from "@/components/motion/reveal"
 import { SelectField } from "@/components/common/select-field"
 import { StatusChip } from "@/components/common/status-chip"
@@ -64,6 +64,7 @@ function upsertDownload(
  */
 export function BinarySection() {
   const { t, i18n } = useTranslation()
+  const rcloneStatus = useRcloneStore((state) => state.status)
   const { document, load, patch } = useSettingsDocument()
   const [candidates, setCandidates] = useState<RcloneCandidate[]>([])
   const [releases, setReleases] = useState<RcloneReleases | null>(null)
@@ -269,6 +270,9 @@ export function BinarySection() {
 
   return (
     <>
+      {rcloneStatus?.restart_required ? (
+        <WarningNote>{t("settings.restartRequired")}</WarningNote>
+      ) : null}
       <BinPathForm
         key={document.updated_at}
         document={document}

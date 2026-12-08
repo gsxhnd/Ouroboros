@@ -88,6 +88,7 @@ func New(ctx context.Context, cfg Config) (*State, error) {
 		slog.Warn("sync run history is disabled", "path", historyPath, "err", err)
 		hist = nil
 	}
+	reconcileInterruptedRuns(workspaceStore, hist)
 	notifier := notify.NewSender()
 	jobStore := jobs.New(ctx, bus, supervisor, recordJobStart(hist), recordJobResult(workspaceStore, hist, settingsStore, notifier))
 	return &State{

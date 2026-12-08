@@ -41,4 +41,6 @@ func ptrOperation(op Operation) *Operation { return &op }
 
 func ptrString(s string) *string { return &s }
 
+func intPtr(value int) *int { return &value }
+
 func ptrEndpoint(e TaskEndpoint) *TaskEndpoint { return &e }

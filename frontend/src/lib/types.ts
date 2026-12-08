@@ -13,6 +13,8 @@ export type RcloneStatus = {
   go_version?: string | null
   linking?: string | null
   beta?: boolean
+  /** 设置已变，但运行中的会话仍在用旧二进制/端点，需要停止后重新启动。 */
+  restart_required?: boolean
 }
 
 export type SystemInfo = {
@@ -148,6 +150,8 @@ export type StorageNode = {
   label: string
   local_path?: string
   remote?: RemoteRef
+  /** 由任务端点自动创建；删除最后一个引用它的任务时会被清理。 */
+  auto_created?: boolean
 }
 
 export type SyncOperation = "copy" | "move" | "sync" | "bisync"

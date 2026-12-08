@@ -59,6 +59,10 @@ type Node struct {
 	Label     string   `json:"label"`
 	LocalPath *string  `json:"local_path,omitempty"`
 	Remote    *Remote  `json:"remote,omitempty"`
+	// AutoCreated marks nodes created as sync/mount endpoints. Only these are
+	// removed when their last referencing edge disappears; a node the user
+	// created explicitly survives even if a task later reused it.
+	AutoCreated bool `json:"auto_created,omitempty"`
 }
 
 func (n Node) Locator(home string) (paths.Locator, error) {
