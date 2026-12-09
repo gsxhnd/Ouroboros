@@ -10,6 +10,7 @@ export type MountInput = {
   name: string
   source: TaskEndpoint
   target: TaskEndpoint
+  vfs_cache_mode?: string
 }
 
 type MountState = {
@@ -21,6 +22,7 @@ type MountState = {
   load: () => Promise<void>
   loadSnapshots: () => Promise<void>
   createMount: (input: MountInput) => Promise<MountTask | null>
+  updateMount: (id: string, input: MountInput) => Promise<MountTask | null>
   deleteMount: (id: string) => Promise<void>
   startMount: (id: string) => Promise<MountSnapshot>
   stopMount: (id: string) => Promise<MountSnapshot>
@@ -133,6 +135,18 @@ export const useMountStore = create<MountState>()((set, get) => {
           method: "POST",
           body: { revision: get().revision, ...input },
         })
+      )
+    },
+
+    updateMount: (id, input) => {
+      return commit(() =>
+        call<{ task: MountTask; revision: number }>(
+          `/api/mounts/tasks/${encodeURIComponent(id)}`,
+          {
+            method: "PATCH",
+            body: { revision: get().revision, ...input },
+          }
+        )
       )
     },
 

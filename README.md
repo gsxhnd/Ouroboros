@@ -68,7 +68,7 @@ docker run -d --name ourboros -p 8080:8080 \
 - 镜像以非 root 用户（uid/gid 65532）运行。命名卷会自动带上正确的属主；绑定宿主机目录时需要保证该目录对这个用户可写，或用 `--user` 指定其他 uid。
 - 换端口直接覆盖 CMD：`docker run ourboros --host 0.0.0.0 --port 9090`。
 - 时区用 `-e TZ=Asia/Shanghai` 设置，同步任务的 cron 调度按此时区运行。
-- `/mounts` 挂载功能需要 FUSE：`--privileged`，或 `--cap-add SYS_ADMIN --device /dev/fuse`；挂载点必须是容器内可见的目录（通常是绑定挂载进来的）。
+- `/mounts` 挂载功能在 Linux/Docker 里需要 FUSE：`--privileged`，或 `--cap-add SYS_ADMIN --device /dev/fuse`；挂载点必须是容器内可见的目录（通常是绑定挂载进来的）。macOS 本机运行时不走 FUSE，而是使用 `rclone nfsmount` 和系统自带 NFS 客户端，默认 `--vfs-cache-mode full`（可在挂载对话框里覆盖）。
 - 升级 rclone：改 `release.docker.yml` 里的 `RCLONE_VERSION`，不要在构建时拉 latest。
 
 ## 常用参数

@@ -56,6 +56,7 @@ func Handler(svcs *service.Services, webDir string) http.Handler {
 	mux.HandleFunc("GET /api/mounts", api.mountsList)
 	mux.HandleFunc("GET /api/mounts/tasks", api.mountTasksList)
 	mux.HandleFunc("POST /api/mounts/tasks", api.mountTasksCreate)
+	mux.HandleFunc("PATCH /api/mounts/tasks/{id}", api.mountTasksUpdate)
 	mux.HandleFunc("DELETE /api/mounts/tasks/{id}", api.mountTasksDelete)
 	mux.HandleFunc("GET /api/mounts/events", api.mountEvents)
 	mux.HandleFunc("POST /api/mounts/{edge_id}/start", api.mountStart)

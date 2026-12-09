@@ -30,6 +30,20 @@ func (a *api) mountTasksCreate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"task": mount, "revision": doc.Revision})
 }
 
+func (a *api) mountTasksUpdate(w http.ResponseWriter, r *http.Request) {
+	var body workspace.UpdateMount
+	if err := decodeJSON(r, &body); err != nil {
+		writeError(w, err)
+		return
+	}
+	mount, doc, err := a.svc.Mounts.Update(r.Context(), r.PathValue("id"), body)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"task": mount, "revision": doc.Revision})
+}
+
 func (a *api) mountTasksDelete(w http.ResponseWriter, r *http.Request) {
 	revision, err := revisionQuery(r)
 	if err != nil {

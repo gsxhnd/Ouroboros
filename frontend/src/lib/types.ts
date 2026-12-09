@@ -385,6 +385,8 @@ export type MountTask = {
   name: string
   source: TaskEndpoint
   target: TaskEndpoint
+  /** rclone --vfs-cache-mode 的显式覆盖；空表示平台默认（macOS 为 full）。 */
+  vfs_cache_mode?: string
   enabled: boolean
 }
 

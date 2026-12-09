@@ -119,8 +119,11 @@ type LastResult struct {
 
 type MountConfig struct {
 	// Name 是挂载在界面上的名称。旧文档没有该字段时为空，界面回退为端点路径。
-	Name    string `json:"name,omitempty"`
-	Enabled bool   `json:"enabled"`
+	Name string `json:"name,omitempty"`
+	// VFSCacheMode 是 rclone 的 --vfs-cache-mode 显式覆盖；空表示按平台默认
+	// （macOS 为 full，其他平台沿用 rclone 自己的默认值）。
+	VFSCacheMode string `json:"vfs_cache_mode,omitempty"`
+	Enabled      bool   `json:"enabled"`
 }
 
 func RelatedEdgeIDs(doc Document, nodeID string) []string {

@@ -25,6 +25,17 @@ func (s *Mounts) Create(ctx context.Context, body workspace.CreateMount) (worksp
 	return s.state.Workspace.CreateMount(body, remotes, known)
 }
 
+func (s *Mounts) Update(ctx context.Context, id string, body workspace.UpdateMount) (workspace.Mount, workspace.Document, error) {
+	if err := s.ensureIdle([]string{id}); err != nil {
+		return workspace.Mount{}, workspace.Document{}, err
+	}
+	remotes, known, err := s.remotesIfReady(ctx)
+	if err != nil {
+		return workspace.Mount{}, workspace.Document{}, err
+	}
+	return s.state.Workspace.UpdateMount(id, body, remotes, known)
+}
+
 func (s *Mounts) Delete(id string, revision uint64) (workspace.Document, error) {
 	if err := s.ensureIdle([]string{id}); err != nil {
 		return workspace.Document{}, err

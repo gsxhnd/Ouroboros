@@ -212,6 +212,7 @@ POST   /api/sync/jobs/{job_id}/stop
 ```text
 GET    /api/mounts/tasks
 POST   /api/mounts/tasks
+PATCH  /api/mounts/tasks/{id}
 DELETE /api/mounts/tasks/{id}?revision=N
 GET    /api/mounts
 GET    /api/mounts/events
@@ -219,7 +220,7 @@ POST   /api/mounts/{edge_id}/start
 POST   /api/mounts/{edge_id}/stop
 ```
 
-`POST /api/mounts/tasks` 创建一条挂载：源必须是 remote（名称 + 可选子路径），目标必须是本地绝对目录。端点节点由服务端复用或创建。同一本地目录不能挂载两次，活动中的挂载拒绝删除（409）。
+`POST /api/mounts/tasks` 创建一条挂载：源必须是 remote（名称 + 可选子路径），目标必须是本地绝对目录。端点节点由服务端复用或创建。同一本地目录不能挂载两次，活动中的挂载拒绝删除或编辑（409）。`PATCH` 原地修改名称和两端端点，接口会校验名称/挂载点冲突并清理不再被引用的旧端点节点。可选 `vfs_cache_mode`（`off` / `minimal` / `writes` / `full`）覆盖平台默认；空值表示 macOS 默认 `full`、其他平台沿用 rclone 默认。
 
 只有 `remote -> local` 的 mount 边可以启动。状态至少包含 `starting`、`mounted`、`stopping`、`stopped`、`failed`、退出码和可复制的错误详情；不返回内部命令中的敏感参数。
 

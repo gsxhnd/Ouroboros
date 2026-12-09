@@ -29,7 +29,7 @@ import {
   withCustomLocalOption,
 } from "@/lib/mounts/mount-form-model"
 import { isLocalPath } from "@/lib/paths"
-import type { RemoteInfo } from "@/lib/types"
+import type { MountTask, RemoteInfo } from "@/lib/types"
 import { useMountStore } from "@/stores/mount-store"
 import { useStorageStore } from "@/stores/storage-store"
 
@@ -42,16 +42,19 @@ export function MountDialog({
   open,
   onOpenChange,
   remotes,
+  mount = null,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   remotes: RemoteInfo[]
+  mount?: MountTask | null
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[92vh] w-[min(94vw,48rem)] flex-col gap-0 overflow-y-auto p-0 sm:max-w-none">
         <MountForm
-          key={open ? "open" : "closed"}
+          key={open ? (mount?.id ?? "new") : "closed"}
+          mount={mount}
           remotes={remotes}
           onClose={() => onOpenChange(false)}
         />
@@ -61,24 +64,31 @@ export function MountDialog({
 }
 
 function MountForm({
+  mount,
   remotes,
   onClose,
 }: {
+  mount: MountTask | null
   remotes: RemoteInfo[]
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const createMount = useMountStore((state) => state.createMount)
+  const updateMount = useMountStore((state) => state.updateMount)
+  const editing = mount !== null
   const nodes = useStorageStore((state) => state.nodes)
   const homeDir = useStorageStore((state) => state.homeDir)
   const storageLoaded = useStorageStore((state) => state.loaded)
   const loadStorage = useStorageStore((state) => state.load)
 
-  const [name, setName] = useState("")
-  const [remote, setRemote] = useState("")
-  const [remoteTouched, setRemoteTouched] = useState(false)
-  const [remotePath, setRemotePath] = useState("")
-  const [localPath, setLocalPath] = useState("")
+  const [name, setName] = useState(mount?.name ?? "")
+  const [remote, setRemote] = useState(mount?.source.remote ?? "")
+  const [remoteTouched, setRemoteTouched] = useState(
+    Boolean(mount?.source.remote)
+  )
+  const [remotePath, setRemotePath] = useState(mount?.source.path ?? "")
+  const [localPath, setLocalPath] = useState(mount?.target.path ?? "")
+  const [vfsCacheMode, setVfsCacheMode] = useState(mount?.vfs_cache_mode ?? "")
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
@@ -144,17 +154,25 @@ function MountForm({
     }
     setSubmitting(true)
     try {
-      const result = await createMount({
+      const input = {
         name: name.trim(),
         source: {
-          kind: "remote",
+          kind: "remote" as const,
           remote: effectiveRemote.trim(),
           path: remotePath.trim(),
         },
-        target: { kind: "local", path: localPath.trim() },
-      })
+        target: { kind: "local" as const, path: localPath.trim() },
+        vfs_cache_mode: vfsCacheMode,
+      }
+      const result = mount
+        ? await updateMount(mount.id, input)
+        : await createMount(input)
       if (result) {
-        toast.success(t("mounts.created", { name: result.name }))
+        toast.success(
+          t(editing ? "mounts.updated" : "mounts.created", {
+            name: result.name,
+          })
+        )
         onClose()
       }
     } finally {
@@ -165,9 +183,11 @@ function MountForm({
   return (
     <>
       <DialogHeader className="border-b px-4 py-3">
-        <DialogTitle>{t("mounts.createTitle")}</DialogTitle>
+        <DialogTitle>
+          {t(editing ? "mounts.editTitle" : "mounts.createTitle")}
+        </DialogTitle>
         <p className="text-xs text-muted-foreground">
-          {t("mounts.createDescription")}
+          {t(editing ? "mounts.editDescription" : "mounts.createDescription")}
         </p>
       </DialogHeader>
 
@@ -331,6 +351,24 @@ function MountForm({
           </section>
         </div>
 
+        <div className="flex flex-col gap-1.5">
+          <SelectField
+            label={t("mounts.vfsCacheMode")}
+            value={vfsCacheMode}
+            onChange={setVfsCacheMode}
+            options={[
+              { value: "", label: t("mounts.vfsCacheDefault") },
+              { value: "off", label: t("mounts.vfsCacheOff") },
+              { value: "minimal", label: t("mounts.vfsCacheMinimal") },
+              { value: "writes", label: t("mounts.vfsCacheWrites") },
+              { value: "full", label: t("mounts.vfsCacheFull") },
+            ]}
+          />
+          <p className="text-[11px] leading-snug text-muted-foreground">
+            {t("mounts.vfsCacheHint")}
+          </p>
+        </div>
+
         <WarningNote>{t("mounts.impact")}</WarningNote>
       </div>
 
@@ -339,7 +377,7 @@ function MountForm({
           {t("common.cancel")}
         </DialogClose>
         <Button disabled={!valid || submitting} onClick={() => void submit()}>
-          {t("common.create")}
+          {t(editing ? "common.save" : "common.create")}
         </Button>
       </DialogFooter>
     </>

@@ -142,7 +142,7 @@ func (s *Supervisor) Start(edgeID string) (Snapshot, error) {
 	s.mu.Unlock()
 	s.emit(snapshot)
 
-	spawned, err := rclone.SpawnMount(s.rc.Settings(), source, target.FS, nil)
+	spawned, err := rclone.SpawnMount(s.rc.Settings(), source, target.FS, mountExtraOptions(edge.Mount))
 	if err != nil {
 		failed := snapshot
 		failed.Status = StatusFailed
@@ -171,6 +171,15 @@ func (s *Supervisor) Start(edgeID string) (Snapshot, error) {
 	s.emit(mounted)
 	go s.watch(edgeID)
 	return mounted, nil
+}
+
+// mountExtraOptions turns a validated per-mount override into rclone flags.
+// Empty means the platform default stays in effect.
+func mountExtraOptions(config *workspace.MountConfig) []string {
+	if config == nil || config.VFSCacheMode == "" {
+		return nil
+	}
+	return []string{"--vfs-cache-mode", config.VFSCacheMode}
 }
 
 // mountStartGrace is the settle window a mount process gets before we

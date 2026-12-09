@@ -1,9 +1,16 @@
 import { useTranslation } from "react-i18next"
-import { CopyIcon, PlayIcon, SquareIcon, TrashIcon } from "lucide-react"
+import {
+  CopyIcon,
+  PencilIcon,
+  PlayIcon,
+  SquareIcon,
+  TrashIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { EndpointPair } from "@/components/common/endpoint-pair"
 import { StatusChip } from "@/components/common/status-chip"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
@@ -31,6 +38,7 @@ export function MountCard({
   pending,
   onStart,
   onStop,
+  onEdit,
   onDelete,
 }: {
   mount: MountTask
@@ -38,6 +46,7 @@ export function MountCard({
   pending: boolean
   onStart: () => void
   onStop: () => void
+  onEdit: () => void
   onDelete: () => void
 }) {
   const { t } = useTranslation()
@@ -59,6 +68,19 @@ export function MountCard({
     }
   }
 
+  const copyPath = async () => {
+    const path = mount.target.path
+    if (!path) {
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(path)
+      toast.success(t("mounts.pathCopied"))
+    } catch {
+      toast.error(t("errors.requestFailed"))
+    }
+  }
+
   return (
     <Card className="surface-hover gap-0!">
       <CardContent className="flex flex-col gap-3 pb-4">
@@ -67,6 +89,11 @@ export function MountCard({
             {mountTitle(mount)}
           </span>
           <StatusChip status={status} />
+          {mount.vfs_cache_mode ? (
+            <Badge variant="outline" className="font-normal">
+              {t("mounts.vfsCacheBadge", { mode: mount.vfs_cache_mode })}
+            </Badge>
+          ) : null}
           {snapshot?.exit_code !== undefined ? (
             <span className="text-xs text-muted-foreground">
               {t("mounts.exitCode", { code: snapshot.exit_code })}
@@ -114,7 +141,28 @@ export function MountCard({
             {t("mounts.start")}
           </Button>
         )}
-        <span className="ms-auto">
+        <span className="ms-auto flex items-center gap-1">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t("common.edit")}
+            title={active ? t("mounts.unmountFirst") : t("common.edit")}
+            disabled={active || busy}
+            onClick={onEdit}
+          >
+            <PencilIcon />
+          </Button>
+          {mount.target.path ? (
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={t("mounts.copyPath")}
+              title={t("mounts.copyPath")}
+              onClick={() => void copyPath()}
+            >
+              <CopyIcon />
+            </Button>
+          ) : null}
           <Button
             size="icon-xs"
             variant="ghost"

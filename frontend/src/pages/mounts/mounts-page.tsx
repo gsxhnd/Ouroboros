@@ -45,6 +45,7 @@ export function MountsPage() {
   const loadStorage = useStorageStore((state) => state.load)
 
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingMount, setEditingMount] = useState<MountTask | null>(null)
   const [startConfirm, setStartConfirm] = useState<MountTask | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<MountTask | null>(null)
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set())
@@ -116,7 +117,12 @@ export function MountsPage() {
         title={t("nav.mounts")}
         description={t("nav.mountsHint")}
         actions={
-          <Button onClick={() => setDialogOpen(true)}>
+          <Button
+            onClick={() => {
+              setEditingMount(null)
+              setDialogOpen(true)
+            }}
+          >
             <PlusIcon data-icon="inline-start" />
             {t("mounts.new")}
           </Button>
@@ -136,7 +142,13 @@ export function MountsPage() {
         <EmptyHint
           icon={<HardDriveIcon />}
           action={
-            <Button variant="outline" onClick={() => setDialogOpen(true)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setEditingMount(null)
+                setDialogOpen(true)
+              }}
+            >
               <PlusIcon data-icon="inline-start" />
               {t("mounts.new")}
             </Button>
@@ -154,6 +166,10 @@ export function MountsPage() {
               pending={pending.has(mount.id)}
               onStart={() => setStartConfirm(mount)}
               onStop={() => void stop(mount)}
+              onEdit={() => {
+                setEditingMount(mount)
+                setDialogOpen(true)
+              }}
               onDelete={() => setDeleteConfirm(mount)}
             />
           ))}
@@ -162,7 +178,13 @@ export function MountsPage() {
 
       <MountDialog
         open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        mount={editingMount}
+        onOpenChange={(open) => {
+          setDialogOpen(open)
+          if (!open) {
+            setEditingMount(null)
+          }
+        }}
         remotes={remotes}
       />
 
