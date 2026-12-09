@@ -120,6 +120,7 @@ export function TransferDialog({
             value={state?.target ?? ""}
             placeholder={t("files.targetPlaceholder")}
             onChange={onTargetChange}
+            suggest
           />
           <p className="text-xs text-muted-foreground">
             {t("files.targetHelp")}
@@ -132,6 +133,75 @@ export function TransferDialog({
           </DialogClose>
           <Button onClick={onSubmit}>
             {state?.kind === "copy" ? t("common.copy") : t("common.move")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export type BatchTransferState = {
+  kind: "copy" | "move"
+  items: ListItem[]
+  target: string
+}
+
+/** 多选复制 / 移动：所有条目使用同一个目标目录。 */
+export function BatchTransferDialog({
+  state,
+  onTargetChange,
+  onClose,
+  onSubmit,
+}: {
+  state: BatchTransferState | null
+  onTargetChange: (target: string) => void
+  onClose: () => void
+  onSubmit: () => void
+}) {
+  const { t } = useTranslation()
+  const count = state?.items.length ?? 0
+  return (
+    <Dialog
+      open={state !== null}
+      onOpenChange={(open) => {
+        if (!open) {
+          onClose()
+        }
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {t(
+              state?.kind === "move"
+                ? "files.batchMoveTitle"
+                : "files.batchCopyTitle",
+              {
+                count,
+              }
+            )}
+          </DialogTitle>
+        </DialogHeader>
+        <div className="flex flex-col gap-2">
+          <Label>{t("files.target")}</Label>
+          <LocalPathField
+            className="font-mono"
+            value={state?.target ?? ""}
+            placeholder={t("files.targetPlaceholder")}
+            onChange={onTargetChange}
+            suggest
+          />
+          <p className="text-xs text-muted-foreground">
+            {t("files.batchTargetHelp")}
+            {state?.kind === "move" ? ` ${t("files.batchMoveWarning")}` : ""}
+          </p>
+        </div>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" />}>
+            {t("common.cancel")}
+          </DialogClose>
+          <Button onClick={onSubmit}>
+            {t(state?.kind === "move" ? "common.move" : "common.copy")}
           </Button>
         </DialogFooter>
       </DialogContent>

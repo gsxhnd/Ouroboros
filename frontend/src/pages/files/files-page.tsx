@@ -3,19 +3,25 @@ import { useTranslation } from "react-i18next"
 import { m, useReducedMotion } from "motion/react"
 import {
   ChevronRightIcon,
+  CopyIcon,
   CornerLeftUpIcon,
   FolderPlusIcon,
   HardDriveIcon,
+  MoveIcon,
   RefreshCcwIcon,
   SearchIcon,
+  TrashIcon,
   UploadIcon,
+  XIcon,
 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
+  BatchTransferDialog,
   MkdirDialog,
   RenameDialog,
   TransferDialog,
+  type BatchTransferState,
   type RenameState,
   type TransferState,
 } from "@/components/files/dialogs"
@@ -35,6 +41,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import { Separator } from "@/components/ui/separator"
 import { withAccessToken } from "@/lib/http/transport"
 import { getAuthToken } from "@/lib/auth"
@@ -51,6 +58,61 @@ import type { FilesResponse, ListItem, RemoteInfo } from "@/lib/types"
 import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
 
+/** 用 XHR 上传单个文件：fetch 拿不到上传进度，且需要可取消。 */
+function uploadFileWithProgress(
+  file: File,
+  params: URLSearchParams,
+  signal: AbortSignal,
+  onProgress: (loaded: number, total: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open("POST", `/api/files/upload?${params}`)
+    const token = getAuthToken()
+    if (token) {
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`)
+    }
+
+    const cleanup = () => signal.removeEventListener("abort", abort)
+    const fail = (error: Error) => {
+      cleanup()
+      reject(error)
+    }
+    const abort = () => xhr.abort()
+
+    signal.addEventListener("abort", abort, { once: true })
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(event.loaded, event.total)
+      }
+    }
+    xhr.onload = () => {
+      cleanup()
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve()
+        return
+      }
+      let payload: unknown = null
+      if ((xhr.getResponseHeader("content-type") ?? "").includes("json")) {
+        try {
+          payload = JSON.parse(xhr.responseText)
+        } catch {
+          payload = null
+        }
+      }
+      reject(new Error(errorMessage(payload)))
+    }
+    xhr.onerror = () => fail(new Error(errorMessage(null)))
+    xhr.onabort = () => fail(new DOMException("upload cancelled", "AbortError"))
+
+    const form = new FormData()
+    form.append("file", file, file.name)
+    xhr.send(form)
+  })
+}
+
+const EMPTY_SELECTION: ReadonlySet<string> = new Set()
+
 export function FilesPage() {
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
@@ -65,12 +127,26 @@ export function FilesPage() {
   const [listFailed, setListFailed] = useState(false)
   const [mkdirOpen, setMkdirOpen] = useState(false)
   const [transfer, setTransfer] = useState<TransferState | null>(null)
+  const [batchTransfer, setBatchTransfer] = useState<BatchTransferState | null>(
+    null
+  )
   const [rename, setRename] = useState<RenameState | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<ListItem | null>(null)
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false)
+  const [selection, setSelection] = useState<{
+    key: string
+    names: Set<string>
+  }>({ key: "", names: new Set() })
   const [sortKey, setSortKey] = useState<SortKey>("name")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [filter, setFilter] = useState("")
   const [uploading, setUploading] = useState(0)
+  const [uploadProgress, setUploadProgress] = useState<{
+    name: string
+    loaded: number
+    total: number
+  } | null>(null)
+  const uploadAbortRef = useRef<AbortController | null>(null)
   const uploadInputRef = useRef<HTMLInputElement>(null)
 
   // 家目录来自 /api/system/info（随 storage-store 一起加载），收藏的本地
@@ -195,6 +271,48 @@ export function FilesPage() {
     }
   }
 
+  // 选中集合绑定当前 fs + 路径；切换目录后旧选择自动失效，无需额外 effect。
+  const selectionKey = `${fsKind}\u0000${remoteName}\u0000${remotePath}\u0000${localPath}`
+  const selectedNames =
+    selection.key === selectionKey ? selection.names : EMPTY_SELECTION
+  const selectedItems = visibleItems.filter((item) =>
+    selectedNames.has(itemName(item))
+  )
+
+  const toggleSelected = (name: string, checked: boolean) => {
+    setSelection((current) => {
+      const names = new Set(
+        current.key === selectionKey ? current.names : EMPTY_SELECTION
+      )
+      if (checked) {
+        names.add(name)
+      } else {
+        names.delete(name)
+      }
+      return { key: selectionKey, names }
+    })
+  }
+
+  const toggleAll = (checked: boolean) => {
+    setSelection({
+      key: selectionKey,
+      names: checked
+        ? new Set(visibleItems.map((item) => itemName(item)))
+        : new Set(),
+    })
+  }
+
+  const clearSelection = () =>
+    setSelection({ key: selectionKey, names: new Set() })
+
+  const hasLocation =
+    fsKind === "remote" ? remoteName !== "" : localPath.trim() !== ""
+  const actionsDisabled = !rcloneRunning || !hasLocation
+  const uploadPercent =
+    uploadProgress && uploadProgress.total > 0
+      ? Math.round((uploadProgress.loaded / uploadProgress.total) * 100)
+      : 0
+
   const canGoUp =
     fsKind === "remote"
       ? remotePath !== ""
@@ -253,6 +371,77 @@ export function FilesPage() {
       },
     })
     toast.success(t("files.created", { name }))
+    await list()
+  }
+
+  const deleteSelected = async () => {
+    setBatchDeleteOpen(false)
+    const items = selectedItems.slice()
+    if (items.length === 0) {
+      return
+    }
+    let failed = 0
+    for (const item of items) {
+      const name = itemName(item)
+      const params = new URLSearchParams({
+        fs: currentFs(),
+        remote: joinRemote(currentRemote(), name),
+      })
+      if (item.is_dir) {
+        params.set("purge", "true")
+      }
+      try {
+        await call(`/api/files?${params}`, { method: "DELETE" })
+      } catch {
+        failed += 1
+      }
+    }
+    if (failed === 0) {
+      toast.success(t("files.batchDeleteDone", { count: items.length }))
+    }
+    clearSelection()
+    await list()
+  }
+
+  const submitBatchTransfer = async () => {
+    const state = batchTransfer
+    if (!state) {
+      return
+    }
+    const target = state.target.trim()
+    if (!target) {
+      toast.error(t("files.targetRequired"))
+      return
+    }
+    let failed = 0
+    for (const item of state.items) {
+      const name = itemName(item)
+      const destination = parseTransferTarget(target, {
+        name,
+        isDir: Boolean(item.is_dir),
+      })
+      try {
+        await call(`/api/files/${state.kind}`, {
+          method: "POST",
+          body: {
+            src_fs: currentFs(),
+            src_remote: joinRemote(currentRemote(), name) || undefined,
+            dst_fs: destination.fs,
+            dst_remote: destination.remote,
+            directory: Boolean(item.is_dir),
+          },
+        })
+      } catch {
+        failed += 1
+      }
+    }
+    setBatchTransfer(null)
+    clearSelection()
+    if (failed === 0) {
+      toast.success(
+        t("files.batchTransferSubmitted", { count: state.items.length })
+      )
+    }
     await list()
   }
 
@@ -317,7 +506,7 @@ export function FilesPage() {
     await list()
   }
 
-  /** 上传选中的文件（可多选）：逐个流式发给后端，全部完成后刷新列表。 */
+  /** 上传选中的文件（可多选）：逐个发给后端，显示进度并支持中止。 */
   const uploadFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) {
       return
@@ -328,44 +517,54 @@ export function FilesPage() {
       toast.error(t("files.uploadNoLocation"))
       return
     }
+    const controller = new AbortController()
+    uploadAbortRef.current = controller
     setUploading(files.length)
+    let completed = 0
     let failed = 0
+    let cancelled = false
     try {
       for (const file of Array.from(files)) {
+        if (controller.signal.aborted) {
+          cancelled = true
+          break
+        }
+        setUploadProgress({ name: file.name, loaded: 0, total: file.size })
         const params = new URLSearchParams({ fs, remote, name: file.name })
-        const form = new FormData()
-        form.append("file", file, file.name)
-        const token = getAuthToken()
         try {
-          const response = await fetch(`/api/files/upload?${params}`, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-            body: form,
-          })
-          if (!response.ok) {
-            let payload: unknown = null
-            if ((response.headers.get("content-type") ?? "").includes("json")) {
-              payload = await response.json().catch(() => null)
-            }
-            toast.error(
-              t("files.uploadFailed", { name: file.name }) +
-                ": " +
-                errorMessage(payload)
-            )
-            failed += 1
-            continue
+          await uploadFileWithProgress(
+            file,
+            params,
+            controller.signal,
+            (loaded, total) =>
+              setUploadProgress({ name: file.name, loaded, total })
+          )
+          completed += 1
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            (error instanceof DOMException && error.name === "AbortError")
+          ) {
+            cancelled = true
+            break
           }
-        } catch {
-          toast.error(t("files.uploadFailed", { name: file.name }))
+          const reason =
+            error instanceof Error ? error.message : errorMessage(null)
+          toast.error(
+            `${t("files.uploadFailed", { name: file.name })}: ${reason}`
+          )
           failed += 1
         }
       }
-      if (failed === 0) {
+      if (cancelled) {
+        toast(t("files.uploadCancelled", { count: completed }))
+      } else if (failed === 0) {
         toast.success(t("files.uploaded", { count: files.length }))
       }
     } finally {
+      uploadAbortRef.current = null
       setUploading(0)
+      setUploadProgress(null)
       if (uploadInputRef.current) {
         uploadInputRef.current.value = ""
       }
@@ -472,13 +671,19 @@ export function FilesPage() {
               </div>
             )}
             <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" onClick={() => void list()}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={actionsDisabled}
+                onClick={() => void list()}
+              >
                 <RefreshCcwIcon data-icon="inline-start" />
                 {t("common.refresh")}
               </Button>
               <Button
                 size="sm"
                 variant="outline"
+                disabled={actionsDisabled}
                 onClick={() => setMkdirOpen(true)}
               >
                 <FolderPlusIcon data-icon="inline-start" />
@@ -487,7 +692,7 @@ export function FilesPage() {
               <Button
                 size="sm"
                 variant="outline"
-                disabled={uploading > 0}
+                disabled={uploading > 0 || actionsDisabled}
                 onClick={() => uploadInputRef.current?.click()}
               >
                 <UploadIcon data-icon="inline-start" />
@@ -504,6 +709,25 @@ export function FilesPage() {
                 aria-label={t("files.upload")}
               />
             </div>
+            {uploading > 0 && uploadProgress ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span className="max-w-64 truncate" title={uploadProgress.name}>
+                  {t("files.uploadProgress", {
+                    name: uploadProgress.name,
+                    percent: uploadPercent,
+                  })}
+                </span>
+                <Progress value={uploadPercent} className="w-40" />
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => uploadAbortRef.current?.abort()}
+                >
+                  <XIcon data-icon="inline-start" />
+                  {t("files.cancelUpload")}
+                </Button>
+              </div>
+            ) : null}
           </div>
         </CardContent>
         <Separator />
@@ -596,6 +820,58 @@ export function FilesPage() {
           </InputGroup>
         </div>
         <Separator />
+        {selectedItems.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-3 py-2 text-xs">
+            <span className="font-medium">
+              {t("files.selected", { count: selectedItems.length })}
+            </span>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() =>
+                setBatchTransfer({
+                  kind: "copy",
+                  items: selectedItems,
+                  target: fsKind === "remote" ? remoteName : "",
+                })
+              }
+            >
+              <CopyIcon data-icon="inline-start" />
+              {t("common.copy")}
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() =>
+                setBatchTransfer({
+                  kind: "move",
+                  items: selectedItems,
+                  target: fsKind === "remote" ? "" : remotePath,
+                })
+              }
+            >
+              <MoveIcon data-icon="inline-start" />
+              {t("common.move")}
+            </Button>
+            <Button
+              size="xs"
+              variant="destructive"
+              onClick={() => setBatchDeleteOpen(true)}
+            >
+              <TrashIcon data-icon="inline-start" />
+              {t("common.delete")}
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              className="ms-auto"
+              onClick={clearSelection}
+            >
+              <XIcon data-icon="inline-start" />
+              {t("files.clearSelection")}
+            </Button>
+          </div>
+        ) : null}
         {/* 目录切换时整块淡入；排序、过滤不换 key，保持即时反馈。 */}
         <m.div
           key={
@@ -621,7 +897,13 @@ export function FilesPage() {
             </div>
           ) : visibleItems.length === 0 ? (
             <p className="px-4 py-16 text-center text-sm text-pretty text-muted-foreground">
-              {items.length === 0 ? t("files.empty") : t("files.noMatches")}
+              {!hasLocation
+                ? t("files.selectLocation")
+                : !rcloneRunning
+                  ? t("files.offlineList")
+                  : items.length === 0
+                    ? t("files.empty")
+                    : t("files.noMatches")}
             </p>
           ) : (
             <FileTable
@@ -647,6 +929,9 @@ export function FilesPage() {
                 })
               }
               onDelete={(item) => setDeleteTarget(item)}
+              selection={selectedNames}
+              onToggleSelected={toggleSelected}
+              onToggleAll={toggleAll}
             />
           )}
         </m.div>
@@ -665,6 +950,17 @@ export function FilesPage() {
         }
         onClose={() => setTransfer(null)}
         onSubmit={() => void submitTransfer()}
+      />
+
+      <BatchTransferDialog
+        state={batchTransfer}
+        onTargetChange={(target) =>
+          setBatchTransfer((current) =>
+            current ? { ...current, target } : current
+          )
+        }
+        onClose={() => setBatchTransfer(null)}
+        onSubmit={() => void submitBatchTransfer()}
       />
 
       <RenameDialog
@@ -688,6 +984,18 @@ export function FilesPage() {
           }
         }}
         onConfirm={() => void runDelete()}
+      />
+
+      <ConfirmNameDialog
+        open={batchDeleteOpen}
+        title={t("files.batchDeleteTitle")}
+        warning={t("files.batchDeleteConfirm", {
+          count: selectedItems.length,
+        })}
+        expectedName={null}
+        confirmLabel={t("common.delete")}
+        onOpenChange={setBatchDeleteOpen}
+        onConfirm={() => void deleteSelected()}
       />
     </PageContainer>
   )

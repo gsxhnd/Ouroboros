@@ -81,10 +81,12 @@ export function TaskCard({
   onToggleEnabled,
   onResync,
   onStop,
+  rcloneReady,
 }: {
   task: SyncTask
   jobs: JobSnapshot[]
   latest?: SyncRun | null
+  rcloneReady: boolean
   onOpen: () => void
   onRun: () => void
   onDryRun: () => void
@@ -147,7 +149,8 @@ export function TaskCard({
                   {t("sync.filtersBadge", {
                     count:
                       (task.filters.include?.length ?? 0) +
-                      (task.filters.exclude?.length ?? 0),
+                      (task.filters.exclude?.length ?? 0) +
+                      (task.filters.min_size || task.filters.max_size ? 1 : 0),
                   })}
                 </Badge>
               ) : null}
@@ -221,7 +224,11 @@ export function TaskCard({
         </Collapse>
       </CardContent>
       <CardFooter className="relative z-10 flex-wrap gap-2 border-t border-border/60">
-        <Button size="xs" disabled={running || !task.enabled} onClick={onRun}>
+        <Button
+          size="xs"
+          disabled={running || !task.enabled || !rcloneReady}
+          onClick={onRun}
+        >
           <PlayIcon data-icon="inline-start" />
           {t("sync.runNow")}
         </Button>
@@ -234,7 +241,7 @@ export function TaskCard({
           <Button
             size="xs"
             variant="outline"
-            disabled={!task.enabled}
+            disabled={!task.enabled || !rcloneReady}
             onClick={onDryRun}
             title={t("sync.dryRun")}
           >
@@ -243,7 +250,12 @@ export function TaskCard({
           </Button>
         )}
         {task.operation === "bisync" && !running ? (
-          <Button size="xs" variant="outline" onClick={onResync}>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={!rcloneReady}
+            onClick={onResync}
+          >
             <RefreshCcwIcon data-icon="inline-start" />
             {t("sync.resyncAction")}
           </Button>

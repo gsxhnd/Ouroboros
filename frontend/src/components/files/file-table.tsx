@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import type { ListItem } from "@/lib/types"
 import { itemName } from "@/lib/files/file-paths"
 import { formatBytes } from "@/lib/format"
@@ -40,6 +41,9 @@ export function FileTable({
   onCopy,
   onMove,
   onDelete,
+  selection,
+  onToggleSelected,
+  onToggleAll,
 }: {
   items: ListItem[]
   sortKey: SortKey
@@ -51,14 +55,26 @@ export function FileTable({
   onCopy: (item: ListItem) => void
   onMove: (item: ListItem) => void
   onDelete: (item: ListItem) => void
+  selection: ReadonlySet<string>
+  onToggleSelected: (name: string, checked: boolean) => void
+  onToggleAll: (checked: boolean) => void
 }) {
   const { t } = useTranslation()
+  const allSelected =
+    items.length > 0 && items.every((item) => selection.has(itemName(item)))
 
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[40rem] table-fixed text-sm">
         <thead>
           <tr className="border-y text-left text-xs text-muted-foreground">
+            <th className="w-10 px-3 py-2">
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={(checked) => onToggleAll(Boolean(checked))}
+                aria-label={t("files.selectAll")}
+              />
+            </th>
             {sortColumns.map((column) => {
               const active = column.sortKey === sortKey
               return (
@@ -113,6 +129,15 @@ export function FileTable({
                 // 长目录列表按需渲染：视口外的行跳过布局与绘制。
                 className="border-b transition-colors [contain-intrinsic-size:auto_37px] [content-visibility:auto] last:border-b-0 hover:bg-muted/50"
               >
+                <td className="px-3 py-2">
+                  <Checkbox
+                    checked={selection.has(name)}
+                    onCheckedChange={(checked) =>
+                      onToggleSelected(name, Boolean(checked))
+                    }
+                    aria-label={t("files.selectItem", { name })}
+                  />
+                </td>
                 <td className="overflow-hidden px-3 py-2">
                   <div className="flex min-w-0 items-center gap-2">
                     {item.is_dir ? (

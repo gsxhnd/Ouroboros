@@ -65,6 +65,19 @@ export function StoragesPage() {
     edges.filter((edge) => edge.source === nodeID || edge.target === nodeID)
       .length
 
+  // remote 在 workspace 里同样有端点节点；按名称汇总引用数，
+  // 避免删除被任务使用的 remote 后才在服务端收到 409。
+  const remoteUsageCount = (name: string) => {
+    const remoteNodes = nodes.filter(
+      (node) => node.kind === "remote" && node.remote?.name === name
+    )
+    return edges.filter((edge) =>
+      remoteNodes.some(
+        (node) => edge.source === node.id || edge.target === node.id
+      )
+    ).length
+  }
+
   const confirmDelete = async () => {
     const target = deleteTarget
     if (!target) {
@@ -147,6 +160,11 @@ export function StoragesPage() {
                       <span className="truncate text-sm font-medium">
                         {node.label || node.local_path}
                       </span>
+                      {node.auto_created ? (
+                        <Badge variant="outline" className="font-normal">
+                          {t("storage.autoCreated")}
+                        </Badge>
+                      ) : null}
                       <Badge
                         variant={used > 0 ? "secondary" : "outline"}
                         className="font-normal"
@@ -164,7 +182,12 @@ export function StoragesPage() {
                     size="icon-xs"
                     variant="ghost"
                     aria-label={t("common.delete")}
-                    title={t("common.delete")}
+                    title={
+                      used > 0
+                        ? t("storage.inUseHint", { count: used })
+                        : t("common.delete")
+                    }
+                    disabled={used > 0}
                     onClick={() => setDeleteTarget({ kind: "local", node })}
                   >
                     <TrashIcon />
@@ -221,48 +244,64 @@ export function StoragesPage() {
           </EmptyHint>
         ) : (
           <StackedList>
-            {remotes.map((remote) => (
-              <div
-                key={remote.name}
-                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
-              >
-                <CloudIcon
-                  className="size-4 shrink-0 text-muted-foreground"
-                  aria-hidden
-                />
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <span className="truncate font-mono text-sm font-medium">
-                    {remote.name}
-                  </span>
-                  <Badge variant="secondary" className="font-normal">
-                    {providerLabel(remote.type)}
-                  </Badge>
+            {remotes.map((remote) => {
+              const used = remoteUsageCount(remote.name)
+              return (
+                <div
+                  key={remote.name}
+                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/50"
+                >
+                  <CloudIcon
+                    className="size-4 shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                    <span className="truncate font-mono text-sm font-medium">
+                      {remote.name}
+                    </span>
+                    <Badge variant="secondary" className="font-normal">
+                      {providerLabel(remote.type)}
+                    </Badge>
+                    <Badge
+                      variant={used > 0 ? "secondary" : "outline"}
+                      className="font-normal"
+                    >
+                      {used > 0
+                        ? t("storage.usedBy", { count: used })
+                        : t("storage.unused")}
+                    </Badge>
+                  </div>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("common.edit")}
+                    title={t("common.edit")}
+                    onClick={() => {
+                      setEditingRemote(remote.name)
+                      setRemoteDialogOpen(true)
+                    }}
+                  >
+                    <PencilIcon />
+                  </Button>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={t("common.delete")}
+                    title={
+                      used > 0
+                        ? t("storage.inUseHint", { count: used })
+                        : t("common.delete")
+                    }
+                    disabled={used > 0}
+                    onClick={() =>
+                      setDeleteTarget({ kind: "remote", name: remote.name })
+                    }
+                  >
+                    <TrashIcon />
+                  </Button>
                 </div>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("common.edit")}
-                  title={t("common.edit")}
-                  onClick={() => {
-                    setEditingRemote(remote.name)
-                    setRemoteDialogOpen(true)
-                  }}
-                >
-                  <PencilIcon />
-                </Button>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("common.delete")}
-                  title={t("common.delete")}
-                  onClick={() =>
-                    setDeleteTarget({ kind: "remote", name: remote.name })
-                  }
-                >
-                  <TrashIcon />
-                </Button>
-              </div>
-            ))}
+              )
+            })}
           </StackedList>
         )}
       </section>

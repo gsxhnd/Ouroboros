@@ -4,13 +4,16 @@ import { cn } from "cn"
 
 /**
  * 统一页头：标题 + 一句话描述 + 右侧操作区。
+ * `leading` 放在标题上方（如详情页的返回入口），避免把导航动作混进右侧操作区。
  * 所有路由页面共用，保证排版一致。
  */
 export function PageHeader({
+  leading,
   title,
   description,
   actions,
 }: {
+  leading?: ReactNode
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
@@ -18,6 +21,9 @@ export function PageHeader({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
+        {leading ? (
+          <div className="mb-1.5 flex items-center">{leading}</div>
+        ) : null}
         <h1 className="font-heading text-xl leading-tight font-semibold tracking-tight">
           {title}
         </h1>

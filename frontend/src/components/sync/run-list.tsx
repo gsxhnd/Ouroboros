@@ -1,7 +1,9 @@
 import { useTranslation } from "react-i18next"
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, CopyIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { StatusChip } from "@/components/common/status-chip"
+import { Button } from "@/components/ui/button"
 import { ChangeTree } from "@/components/sync/change-tree"
 import { Collapse } from "@/components/motion/reveal"
 import { Badge } from "@/components/ui/badge"
@@ -21,15 +23,39 @@ function RunDetail({ run }: { run: SyncRun }) {
   const { t } = useTranslation()
   const stats = run.stats
   const log = run.log ?? []
+
+  const copyError = async () => {
+    if (!run.error) {
+      return
+    }
+    try {
+      await navigator.clipboard.writeText(run.error)
+      toast.success(t("common.errorCopied"))
+    } catch {
+      toast.error(t("errors.requestFailed"))
+    }
+  }
+
   return (
     <div className="flex flex-col gap-3 border-t px-4 py-3 text-xs">
       {run.error ? (
-        <p
-          className="rounded-md bg-destructive/10 px-3 py-2 font-mono whitespace-pre-wrap text-destructive"
-          data-testid="run-error"
-        >
-          {run.error}
-        </p>
+        <div className="flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2">
+          <p
+            className="min-w-0 flex-1 font-mono whitespace-pre-wrap text-destructive"
+            data-testid="run-error"
+          >
+            {run.error}
+          </p>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t("common.copyError")}
+            title={t("common.copyError")}
+            onClick={() => void copyError()}
+          >
+            <CopyIcon />
+          </Button>
+        </div>
       ) : null}
       {run.dry_run ? (
         <div className="flex flex-col gap-1.5">

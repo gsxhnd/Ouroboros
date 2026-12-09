@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router"
-import { PlusIcon, FolderSyncIcon } from "lucide-react"
+import { PlusIcon, FolderSyncIcon, SearchIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ConfirmNameDialog } from "@/components/common/confirm-name-dialog"
@@ -9,6 +9,12 @@ import { EmptyHint, ErrorNote, WarningNote } from "@/components/common/notes"
 import { CardListSkeleton } from "@/components/common/skeletons"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import { SelectField } from "@/components/common/select-field"
 import {
   PageContainer,
   PageHeader,
@@ -23,7 +29,13 @@ import { ActiveJobRow } from "@/components/common/job-rows"
 import { SyncCharts } from "@/components/sync/sync-charts"
 import { TaskCard } from "@/components/sync/task-card"
 import { Collapse, PAGE_GAP, Stagger } from "@/components/motion/reveal"
-import { bisyncNeedsResync } from "@/lib/sync/labels"
+import { bisyncNeedsResync, isFailureStatus } from "@/lib/sync/labels"
+import {
+  filterTasks,
+  sortTasks,
+  type TaskOperationFilter,
+  type TaskSort,
+} from "@/lib/sync/task-list-filter"
 import { useRunsStore } from "@/stores/runs-store"
 import { call } from "@/lib/http/client"
 import type { RemoteInfo, SyncTask } from "@/lib/types"
@@ -87,6 +99,10 @@ export function SyncPage() {
   const [remotes, setRemotes] = useState<RemoteInfo[]>([])
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<SyncTask | null>(null)
+  const [query, setQuery] = useState("")
+  const [operationFilter, setOperationFilter] =
+    useState<TaskOperationFilter>("all")
+  const [sort, setSort] = useState<TaskSort>("default")
   const [runConfirm, setRunConfirm] = useState<SyncTask | null>(null)
   const [resyncConfirm, setResyncConfirm] = useState<SyncTask | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<SyncTask | null>(null)
@@ -110,11 +126,23 @@ export function SyncPage() {
       tasks: tasks.length,
       running: activeJobs.length,
       enabled: tasks.filter((task) => task.enabled).length,
-      failed: tasks.filter((task) => task.last_result?.status === "failed")
+      failed: tasks.filter((task) => isFailureStatus(task.last_result?.status))
         .length,
     }),
     [tasks, activeJobs]
   )
+
+  const visibleTasks = useMemo(
+    () => sortTasks(filterTasks(tasks, query, operationFilter), sort),
+    [tasks, query, operationFilter, sort]
+  )
+  const filtering = query.trim() !== "" || operationFilter !== "all"
+
+  const clearFilters = () => {
+    setQuery("")
+    setOperationFilter("all")
+    setSort("default")
+  }
 
   const requestRun = (task: SyncTask) => {
     if (task.destructive) {
@@ -256,10 +284,55 @@ export function SyncPage() {
           title={t("sync.taskList")}
           actions={
             <Badge variant="secondary" className="font-normal">
-              {tasks.length}
+              {filtering
+                ? `${visibleTasks.length}/${tasks.length}`
+                : tasks.length}
             </Badge>
           }
         />
+        {loaded && tasks.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="w-full sm:w-64">
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t("sync.searchPlaceholder")}
+                aria-label={t("sync.searchPlaceholder")}
+              />
+            </InputGroup>
+            <SelectField<TaskOperationFilter>
+              className="w-full sm:w-36"
+              value={operationFilter}
+              onChange={setOperationFilter}
+              options={[
+                { value: "all", label: t("sync.allOperations") },
+                { value: "sync", label: t("sync.opSync") },
+                { value: "copy", label: t("sync.opCopy") },
+                { value: "move", label: t("sync.opMove") },
+                { value: "bisync", label: t("sync.opBisync") },
+              ]}
+            />
+            <SelectField<TaskSort>
+              className="w-full sm:w-36"
+              value={sort}
+              onChange={setSort}
+              options={[
+                { value: "default", label: t("sync.sortDefault") },
+                { value: "name", label: t("sync.sortName") },
+                { value: "next_run", label: t("sync.sortNextRun") },
+              ]}
+            />
+            {filtering || sort !== "default" ? (
+              <Button size="sm" variant="ghost" onClick={clearFilters}>
+                <XIcon data-icon="inline-start" />
+                {t("sync.clearFilters")}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
         {!loaded ? (
           <CardListSkeleton label={t("sync.loading")} />
         ) : loadError ? (
@@ -282,14 +355,26 @@ export function SyncPage() {
           >
             {t("sync.empty")}
           </EmptyHint>
+        ) : visibleTasks.length === 0 ? (
+          <EmptyHint
+            action={
+              <Button variant="outline" onClick={clearFilters}>
+                <XIcon data-icon="inline-start" />
+                {t("sync.clearFilters")}
+              </Button>
+            }
+          >
+            {t("sync.noMatches")}
+          </EmptyHint>
         ) : (
           <Stagger>
-            {tasks.map((task) => (
+            {visibleTasks.map((task) => (
               <TaskCard
                 key={task.id}
                 task={task}
                 jobs={jobs}
                 latest={latestRuns[task.id] ?? null}
+                rcloneReady={rcloneRunning}
                 onOpen={() => navigate(`/tasks/${task.id}`)}
                 onRun={() => requestRun(task)}
                 onDryRun={() => requestDryRun(task)}

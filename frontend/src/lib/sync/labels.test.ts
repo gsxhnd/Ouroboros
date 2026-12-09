@@ -6,6 +6,7 @@ import type { JobLocator, SyncTask, TaskEndpoint } from "@/lib/types"
 import {
   bisyncNeedsResync,
   endpointLabel,
+  isFailureStatus,
   locatorLabel,
   operationLabel,
   scheduleLabel,
@@ -148,6 +149,16 @@ test("scheduleLabel renders time details and falls back to legacy defaults", () 
   )
   // 非法的 at 原样展示。
   assert.equal(at({ enabled: true, mode: "once", at: "bogus" }), "Once · bogus")
+})
+
+test("isFailureStatus covers failure terminal states only", () => {
+  assert.equal(isFailureStatus("failed"), true)
+  assert.equal(isFailureStatus("partial_failed"), true)
+  assert.equal(isFailureStatus("expired"), true)
+  assert.equal(isFailureStatus("interrupted"), true)
+  assert.equal(isFailureStatus("cancelled"), false)
+  assert.equal(isFailureStatus("succeeded"), false)
+  assert.equal(isFailureStatus(undefined), false)
 })
 
 test("bisyncNeedsResync is true only for a two-way task that has not succeeded yet", () => {

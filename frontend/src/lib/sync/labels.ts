@@ -82,6 +82,18 @@ export function scheduleLabel(
   }
 }
 
+/** 最近一次执行是否属于失败类终态；cancelled 是主动停止，不算失败。 */
+const FAILURE_STATUSES = new Set([
+  "failed",
+  "partial_failed",
+  "expired",
+  "interrupted",
+])
+
+export function isFailureStatus(status: string | null | undefined): boolean {
+  return status ? FAILURE_STATUSES.has(status) : false
+}
+
 /** 双向同步是否需要先执行 resync 初始化。 */
 export function bisyncNeedsResync(
   task: Pick<SyncTask, "operation" | "last_result">

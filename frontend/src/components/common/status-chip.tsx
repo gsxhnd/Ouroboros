@@ -21,7 +21,7 @@ const STATUS_TONES: Record<string, Tone> = {
   partial_failed: "bad",
   stopped: "idle",
   cancelled: "idle",
-  expired: "idle",
+  expired: "bad",
 }
 
 const TONE_CLASS: Record<Tone, string> = {
