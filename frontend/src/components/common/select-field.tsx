@@ -39,7 +39,15 @@ export function SelectField<T extends string>({
       <Select
         items={options}
         value={value === "" ? null : value}
-        onValueChange={(next) => onChange((next ?? "") as T)}
+        onValueChange={(next) => {
+          // Base UI 在选项列表变化、当前值不在其中时会自行回写 null（例如
+          // 输入框随按键重建本地路径选项）。这不是用户选择，不能当作清空，
+          // 否则会把表单里正在输入的值一起清掉。占位项的选择是 ""，不受影响。
+          if (next === null) {
+            return
+          }
+          onChange(next)
+        }}
         disabled={disabled}
       >
         <SelectTrigger className="w-full" aria-invalid={invalid || undefined}>
