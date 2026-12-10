@@ -4,7 +4,7 @@ Ourboros is a Web UI for rclone. One Go HTTP service manages a loopback `rclone 
 
 ## Commands
 
-Toolchain is Go 1.26 and Node 24 (`mise.toml`). CI pins Go 1.26 and Node 22.18 — the oldest 22.x that runs `.ts` files without a flag, which `npm test` relies on. Use the local mise toolchain when they differ. README is partly stale (it still says `task dev:server` and omits some web checks); `dekit.yaml`, `package.json`, CI, and this file are authoritative.
+Toolchain is Go 1.26 and Node 24 (`mise.toml`). CI pins Go 1.26 and Node 22.22 — react-router's engine floor, and still a 22.x that runs `.ts` files without a flag, which `npm test` relies on. Use the local mise toolchain when they differ. README is partly stale (it still says `task dev:server` and omits some web checks); `dekit.yaml`, `package.json`, CI, and this file are authoritative.
 
 - Dev runner is **dekit**, not `task`: `dekit up` starts the Go API on 127.0.0.1:8080 and Vite on 127.0.0.1:1420 (it runs the frontend install job first, then waits for the API). `dekit` attaches the TUI; `dekit ls`, `dekit down`. `Taskfile.yml` no longer exists.
 - Go tests (CI scope): `go test ./internal/... ./cmd/ourboros`

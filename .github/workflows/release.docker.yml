@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22.18"
+          node-version: "22.22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
@@ -65,7 +65,7 @@ jobs:
       # 产物一：前端静态资源 -> dist/web
       - uses: actions/setup-node@v4
         with:
-          node-version: "22.18"
+          node-version: "22.22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Build web UI
