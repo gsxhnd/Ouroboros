@@ -1,5 +1,5 @@
 [tools]
-node = "24"
+node = "26"
 go = "1.26"
 
 dekit = "latest"
