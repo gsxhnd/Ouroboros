@@ -48,7 +48,7 @@ const THEME_VALUES: Theme[] = ["dark", "light", "system"]
 /** 浏览器地址栏 / 系统状态栏的颜色，与 index.css 的 --background 保持一致。 */
 const THEME_COLORS = { light: "#fafbfd", dark: "#0b0e15" } as const
 
-/** 外观偏好的出厂值；index.html 的首帧脚本用的是同一组。 */
+/** 外观偏好的出厂值。 */
 export const APPEARANCE_DEFAULTS = {
   theme: "system",
   accent: "indigo",

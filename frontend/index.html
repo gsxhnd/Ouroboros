@@ -10,49 +10,6 @@
     />
     <meta name="theme-color" content="#fafbfd" />
     <title>Ourboros</title>
-    <script>
-      // 首帧前套用主题与外观：ThemeProvider 在 React 挂载后才加 .dark 类和
-      // data-* 属性，深色用户会先看到一帧浅色，密度也会让布局跳一下。
-      // 这里的取值逻辑必须与 theme-provider 的解析一致（dark/light 之外
-      // 一律按系统偏好处理；读不到或值不认识就用出厂值）。
-      ;(function () {
-        try {
-          var root = document.documentElement
-          var stored = localStorage.getItem("theme")
-          var dark =
-            stored === "dark" ||
-            (stored !== "light" &&
-              window.matchMedia("(prefers-color-scheme: dark)").matches)
-          if (dark) {
-            root.classList.add("dark")
-            document
-              .querySelector('meta[name="theme-color"]')
-              .setAttribute("content", "#0b0e15")
-          }
-          var pick = function (key, allowed, fallback) {
-            var value = localStorage.getItem(key)
-            return allowed.indexOf(value) === -1 ? fallback : value
-          }
-          root.dataset.accent = pick(
-            "ourboros.accent",
-            ["indigo", "blue", "teal", "green", "violet", "orange"],
-            "indigo"
-          )
-          root.dataset.radius = pick(
-            "ourboros.radius",
-            ["sm", "md", "lg"],
-            "md"
-          )
-          root.dataset.density = pick(
-            "ourboros.density",
-            ["compact", "comfortable"],
-            "comfortable"
-          )
-        } catch (error) {
-          // localStorage 不可用时保持默认外观，挂载后由 Provider 接管。
-        }
-      })()
-    </script>
   </head>
   <body>
     <div id="root"></div>
