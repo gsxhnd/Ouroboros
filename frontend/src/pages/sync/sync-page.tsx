@@ -67,7 +67,7 @@ function StatTile({
     <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-border/70 bg-muted/25 px-3 py-2">
       <span className={cn("size-2 shrink-0 rounded-full", dot)} aria-hidden />
       <div className="min-w-0">
-        <p className="truncate text-[10px] leading-none text-muted-foreground">
+        <p className="truncate text-[11px] leading-none text-muted-foreground">
           {label}
         </p>
         <p className="mt-1 text-lg leading-none font-semibold tabular-nums">

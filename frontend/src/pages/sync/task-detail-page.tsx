@@ -58,7 +58,7 @@ const RUNS_PAGE_SIZE = 50
 function ConfigItem({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-[10px] leading-none text-muted-foreground">{label}</p>
+      <p className="text-[11px] leading-none text-muted-foreground">{label}</p>
       <p className="mt-1 truncate font-mono text-xs" title={value}>
         {value}
       </p>

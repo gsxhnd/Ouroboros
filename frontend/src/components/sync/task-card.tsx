@@ -49,7 +49,7 @@ function EndpointBlock({
     <div className="min-w-0 rounded-lg border border-border/60 bg-muted/30 px-2.5 py-1.5">
       <p
         className={cn(
-          "text-[10px] leading-none",
+          "text-[11px] leading-none",
           tone === "source" ? "text-primary" : "text-success-foreground"
         )}
       >

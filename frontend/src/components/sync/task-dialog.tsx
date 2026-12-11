@@ -361,7 +361,7 @@ function TaskForm({
                   <ArrowRightIcon className="size-4" aria-hidden />
                 )}
               </span>
-              <span className="hidden text-center text-[10px] leading-tight text-muted-foreground lg:block">
+              <span className="hidden text-center text-[11px] leading-tight text-muted-foreground lg:block">
                 {form.mode === "two_way"
                   ? t("sync.modeTwoWay")
                   : t("sync.modeOneWay")}

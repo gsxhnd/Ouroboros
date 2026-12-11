@@ -71,7 +71,7 @@ export function RcloneStatusChip() {
         />
         <span>rclone</span>
         {status?.version ? (
-          <span className="hidden max-w-20 truncate font-mono text-[10px] font-normal text-muted-foreground lg:inline">
+          <span className="hidden max-w-20 truncate font-mono text-[11px] font-normal text-muted-foreground lg:inline">
             {status.version}
           </span>
         ) : null}
@@ -183,7 +183,7 @@ function FactItem({
       <span className="grid size-5 shrink-0 place-items-center rounded bg-primary/10 text-primary">
         <FactIcon icon={fact.icon} />
       </span>
-      <dt className="shrink-0 text-[10px] leading-none text-muted-foreground">
+      <dt className="shrink-0 text-[11px] leading-none text-muted-foreground">
         {fact.label}
       </dt>
       <dd
