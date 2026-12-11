@@ -174,9 +174,12 @@ export function StoragesPage() {
                           : t("storage.unused")}
                       </Badge>
                     </div>
-                    <p className="truncate font-mono text-xs text-muted-foreground">
-                      {node.local_path}
-                    </p>
+                    {/* 任务自动创建的节点名称就是路径本身，标题下面不再重复一遍。 */}
+                    {node.label && node.label !== node.local_path ? (
+                      <p className="truncate font-mono text-xs text-muted-foreground">
+                        {node.local_path}
+                      </p>
+                    ) : null}
                   </div>
                   <Button
                     size="icon-xs"
