@@ -6,7 +6,9 @@ import {
   CopyIcon,
   CornerLeftUpIcon,
   FolderPlusIcon,
+  FolderTreeIcon,
   HardDriveIcon,
+  ListIcon,
   MoveIcon,
   RefreshCcwIcon,
   SearchIcon,
@@ -25,7 +27,8 @@ import {
   type RenameState,
   type TransferState,
 } from "@/components/files/dialogs"
-import { FileTable, type SortKey } from "@/components/files/file-table"
+import { FileTable } from "@/components/files/file-table"
+import { FileTree } from "@/components/files/file-tree"
 import { FileTableSkeleton } from "@/components/common/skeletons"
 import { WarningNote } from "@/components/common/notes"
 import { MOTION_EASE } from "@/components/motion/reveal"
@@ -54,6 +57,8 @@ import {
   parseTransferTarget,
   remoteParent,
 } from "@/lib/files/file-paths"
+import { orderItems, type SortKey } from "@/lib/files/item-order"
+import { useFileTree } from "@/pages/files/use-file-tree"
 import type { FilesResponse, ListItem, RemoteInfo } from "@/lib/types"
 import { useRcloneStore } from "@/stores/rclone-store"
 import { cn } from "cn"
@@ -113,6 +118,35 @@ function uploadFileWithProgress(
 
 const EMPTY_SELECTION: ReadonlySet<string> = new Set()
 
+type ViewMode = "list" | "tree"
+
+/** 视图偏好与侧栏 / 密度一样带 ourboros 前缀，读不懂时退回列表模式。 */
+const VIEW_MODE_KEY = "ourboros.files-view"
+
+function readViewMode(): ViewMode {
+  try {
+    return localStorage.getItem(VIEW_MODE_KEY) === "tree" ? "tree" : "list"
+  } catch {
+    return "list"
+  }
+}
+
+function writeViewMode(mode: ViewMode) {
+  try {
+    localStorage.setItem(VIEW_MODE_KEY, mode)
+  } catch {
+    // 存储不可用：本次会话内仍然生效，只是不跨刷新保留。
+  }
+}
+
+/**
+ * 条目在当前目录下的相对路径：列表模式等于名称，文件树模式是树内
+ * 相对路径。页面所有按条目寻址的操作都用它拼 remote。
+ */
+function itemPath(item: ListItem): string {
+  return item.path ?? itemName(item)
+}
+
 export function FilesPage() {
   const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
@@ -140,6 +174,8 @@ export function FilesPage() {
   const [sortKey, setSortKey] = useState<SortKey>("name")
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const [filter, setFilter] = useState("")
+  // 列表 / 树形两种展示，选择持久化到 localStorage，下次进入保持。
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewMode())
   const [uploading, setUploading] = useState(0)
   const [uploadProgress, setUploadProgress] = useState<{
     name: string
@@ -220,47 +256,42 @@ export function FilesPage() {
     return () => window.clearTimeout(timer)
   }, [list, fsKind])
 
-  /** 进入目录：远程模式拼到 remotePath，本地模式替换 localPath。 */
-  const enterDir = (name: string) => {
+  /**
+   * 进入目录：远程模式拼到 remotePath，本地模式替换 localPath。列表模式
+   * 传入的是名称，文件树传入的是相对当前目录的深层路径，语义一致。
+   */
+  const enterDir = (relPath: string) => {
     if (fsKind === "remote") {
-      setRemotePath(joinRemote(remotePath, name))
+      setRemotePath(joinRemote(remotePath, relPath))
     } else {
-      setLocalPath(joinPath(localPath, name))
+      setLocalPath(joinPath(localPath, relPath))
     }
   }
 
-  /** 排序 + 名称过滤：目录永远排在文件前面。 */
-  const visibleItems = useMemo(() => {
-    const query = filter.trim().toLowerCase()
-    const matched = items.filter((item) => {
-      if (!query) {
-        return true
-      }
-      const name = itemName(item).toLowerCase()
-      return name.includes(query)
-    })
-    const direction = sortDir === "asc" ? 1 : -1
-    return [...matched].sort((a, b) => {
-      const aDir = Boolean(a.is_dir)
-      const bDir = Boolean(b.is_dir)
-      if (aDir !== bDir) {
-        return aDir ? -1 : 1
-      }
-      const compare = (() => {
-        if (sortKey === "size") {
-          return (a.size ?? 0) - (b.size ?? 0)
-        }
-        if (sortKey === "mod_time") {
-          return (
-            (a.mod_time ? Date.parse(a.mod_time) : 0) -
-            (b.mod_time ? Date.parse(b.mod_time) : 0)
-          )
-        }
-        return (a.name ?? a.path ?? "").localeCompare(b.name ?? b.path ?? "")
-      })()
-      return compare * direction
-    })
-  }, [items, filter, sortKey, sortDir])
+  /** 文件树懒加载：按相对当前目录的路径列子目录（树根由 list() 负责）。 */
+  const fetchChildren = useCallback(
+    async (relPath: string) => {
+      const fs = fsKind === "remote" ? remoteName : localPath.trim()
+      const remote =
+        fsKind === "remote" ? joinRemote(remotePath, relPath) : relPath
+      const query = new URLSearchParams({ fs, remote })
+      const data = await callQuiet<FilesResponse>(`/api/files?${query}`)
+      return data.items
+    },
+    [fsKind, remoteName, remotePath, localPath]
+  )
+
+  /** 排序 + 名称过滤：目录永远排在文件前面，列表与文件树共用。 */
+  const orderedItems = useMemo(
+    () => orderItems(items, filter, sortKey, sortDir),
+    [items, filter, sortKey, sortDir]
+  )
+
+  /** 列表模式的行：path 统一覆写为相对当前目录的路径（即名称）。 */
+  const tableItems = useMemo(
+    () => orderedItems.map((entry) => ({ ...entry, path: itemName(entry) })),
+    [orderedItems]
+  )
 
   const toggleSort = (key: SortKey) => {
     if (key === sortKey) {
@@ -271,39 +302,66 @@ export function FilesPage() {
     }
   }
 
-  // 选中集合绑定当前 fs + 路径；切换目录后旧选择自动失效，无需额外 effect。
-  const selectionKey = `${fsKind}\u0000${remoteName}\u0000${remotePath}\u0000${localPath}`
+  /** 切换列表 / 树形视图并持久化偏好。 */
+  const changeView = (mode: ViewMode) => {
+    setViewMode(mode)
+    writeViewMode(mode)
+  }
+
+  // 位置标识同时绑定选中集合与文件树数据：切换 remote / 路径后旧选择
+  // 与旧树缓存自动失效，面包屑来回走时展开状态又按位置恢复。
+  const locationKey = `${fsKind}\u0000${remoteName}\u0000${remotePath}\u0000${localPath}`
+
+  const tree = useFileTree({
+    rootKey: locationKey,
+    rootItems: items,
+    fetchChildren,
+  })
+  const { entryByPath, invalidate: invalidateTree } = tree
+
+  /** 刷新：根目录与所有已展开的子目录一起重拉（变更大可能落在子树里）。 */
+  const refreshAll = useCallback(async () => {
+    invalidateTree()
+    await list()
+  }, [invalidateTree, list])
+
   const selectedNames =
-    selection.key === selectionKey ? selection.names : EMPTY_SELECTION
-  const selectedItems = visibleItems.filter((item) =>
-    selectedNames.has(itemName(item))
+    selection.key === locationKey ? selection.names : EMPTY_SELECTION
+  // 选中项按「相对当前目录的路径」回查：树模式下条目来自各层子目录，
+  // 批量操作靠 entryByPath 里的 path 拼出各自的 remote。
+  const selectedItems = useMemo(
+    () =>
+      [...selectedNames]
+        .map((path) => entryByPath.get(path))
+        .filter((entry): entry is ListItem => entry !== undefined),
+    [selectedNames, entryByPath]
   )
 
-  const toggleSelected = (name: string, checked: boolean) => {
+  const toggleSelected = (path: string, checked: boolean) => {
     setSelection((current) => {
       const names = new Set(
-        current.key === selectionKey ? current.names : EMPTY_SELECTION
+        current.key === locationKey ? current.names : EMPTY_SELECTION
       )
       if (checked) {
-        names.add(name)
+        names.add(path)
       } else {
-        names.delete(name)
+        names.delete(path)
       }
-      return { key: selectionKey, names }
+      return { key: locationKey, names }
     })
   }
 
   const toggleAll = (checked: boolean) => {
     setSelection({
-      key: selectionKey,
+      key: locationKey,
       names: checked
-        ? new Set(visibleItems.map((item) => itemName(item)))
+        ? new Set(orderedItems.map((item) => itemName(item)))
         : new Set(),
     })
   }
 
   const clearSelection = () =>
-    setSelection({ key: selectionKey, names: new Set() })
+    setSelection({ key: locationKey, names: new Set() })
 
   const hasLocation =
     fsKind === "remote" ? remoteName !== "" : localPath.trim() !== ""
@@ -348,7 +406,7 @@ export function FilesPage() {
     const name = itemName(item)
     const params = new URLSearchParams({
       fs: currentFs(),
-      remote: joinRemote(currentRemote(), name),
+      remote: joinRemote(currentRemote(), itemPath(item)),
     })
     if (item.is_dir) {
       params.set("purge", "true")
@@ -356,7 +414,7 @@ export function FilesPage() {
     try {
       await call(`/api/files?${params}`, { method: "DELETE" })
       toast.success(t("files.deleted", { name }))
-      await list()
+      await refreshAll()
     } catch {
       // call() has already shown the error toast.
     }
@@ -371,21 +429,20 @@ export function FilesPage() {
       },
     })
     toast.success(t("files.created", { name }))
-    await list()
+    await refreshAll()
   }
 
   const deleteSelected = async () => {
     setBatchDeleteOpen(false)
-    const items = selectedItems.slice()
-    if (items.length === 0) {
+    const targets = selectedItems.slice()
+    if (targets.length === 0) {
       return
     }
     let failed = 0
-    for (const item of items) {
-      const name = itemName(item)
+    for (const item of targets) {
       const params = new URLSearchParams({
         fs: currentFs(),
-        remote: joinRemote(currentRemote(), name),
+        remote: joinRemote(currentRemote(), itemPath(item)),
       })
       if (item.is_dir) {
         params.set("purge", "true")
@@ -397,10 +454,10 @@ export function FilesPage() {
       }
     }
     if (failed === 0) {
-      toast.success(t("files.batchDeleteDone", { count: items.length }))
+      toast.success(t("files.batchDeleteDone", { count: targets.length }))
     }
     clearSelection()
-    await list()
+    await refreshAll()
   }
 
   const submitBatchTransfer = async () => {
@@ -425,7 +482,8 @@ export function FilesPage() {
           method: "POST",
           body: {
             src_fs: currentFs(),
-            src_remote: joinRemote(currentRemote(), name) || undefined,
+            src_remote:
+              joinRemote(currentRemote(), itemPath(item)) || undefined,
             dst_fs: destination.fs,
             dst_remote: destination.remote,
             directory: Boolean(item.is_dir),
@@ -442,7 +500,7 @@ export function FilesPage() {
         t("files.batchTransferSubmitted", { count: state.items.length })
       )
     }
-    await list()
+    await refreshAll()
   }
 
   const submitTransfer = async () => {
@@ -463,7 +521,8 @@ export function FilesPage() {
       method: "POST",
       body: {
         src_fs: currentFs(),
-        src_remote: joinRemote(currentRemote(), name) || undefined,
+        src_remote:
+          joinRemote(currentRemote(), itemPath(transfer.item)) || undefined,
         dst_fs: destination.fs,
         dst_remote: destination.remote,
         directory: Boolean(transfer.item.is_dir),
@@ -477,7 +536,7 @@ export function FilesPage() {
       })
     )
     setTransfer(null)
-    await list()
+    await refreshAll()
   }
 
   /** 重命名：把文件/目录移动到同目录下的新名字。 */
@@ -495,7 +554,7 @@ export function FilesPage() {
       method: "POST",
       body: {
         src_fs: currentFs(),
-        src_remote: joinRemote(currentRemote(), name),
+        src_remote: joinRemote(currentRemote(), itemPath(rename.item)),
         dst_fs: currentFs(),
         dst_remote: joinRemote(currentRemote(), target),
         directory: Boolean(rename.item.is_dir),
@@ -503,7 +562,7 @@ export function FilesPage() {
     })
     toast.success(t("files.renameDone", { name, target }))
     setRename(null)
-    await list()
+    await refreshAll()
   }
 
   /** 上传选中的文件（可多选）：逐个发给后端，显示进度并支持中止。 */
@@ -568,7 +627,7 @@ export function FilesPage() {
       if (uploadInputRef.current) {
         uploadInputRef.current.value = ""
       }
-      await list()
+      await refreshAll()
     }
   }
 
@@ -577,7 +636,7 @@ export function FilesPage() {
       const name = itemName(item)
       const params = new URLSearchParams({
         fs: currentFs(),
-        remote: joinRemote(currentRemote(), name),
+        remote: joinRemote(currentRemote(), itemPath(item)),
       })
       const url = `/api/files/download?${params}`
       const token = getAuthToken()
@@ -606,6 +665,25 @@ export function FilesPage() {
         toast.error(errorMessage(null))
       }
     }
+
+  // 列表与文件树共用的行操作：条目进入回调时已带相对当前目录的 path。
+  const itemActions = {
+    onDownload: (item: ListItem) => void downloadItem(item),
+    onRename: (item: ListItem) => setRename({ item, name: itemName(item) }),
+    onCopy: (item: ListItem) =>
+      setTransfer({
+        kind: "copy" as const,
+        item,
+        target: fsKind === "remote" ? remoteName : "",
+      }),
+    onMove: (item: ListItem) =>
+      setTransfer({
+        kind: "move" as const,
+        item,
+        target: fsKind === "remote" ? "" : remotePath,
+      }),
+    onDelete: (item: ListItem) => setDeleteTarget(item),
+  }
 
   const crumbs = remotePath ? remotePath.split("/") : []
   const localCrumbs =
@@ -675,7 +753,7 @@ export function FilesPage() {
                 size="sm"
                 variant="outline"
                 disabled={actionsDisabled}
-                onClick={() => void list()}
+                onClick={() => void refreshAll()}
               >
                 <RefreshCcwIcon data-icon="inline-start" />
                 {t("common.refresh")}
@@ -807,6 +885,34 @@ export function FilesPage() {
               ))
             )}
           </div>
+          <div
+            className="flex shrink-0 items-center gap-0.5 rounded-md border border-border/60 p-0.5"
+            role="group"
+            aria-label={t("files.viewMode")}
+          >
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("files.viewList")}
+              title={t("files.viewList")}
+              aria-pressed={viewMode === "list"}
+              className={cn(viewMode === "list" && "bg-muted text-foreground")}
+              onClick={() => changeView("list")}
+            >
+              <ListIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("files.viewTree")}
+              title={t("files.viewTree")}
+              aria-pressed={viewMode === "tree"}
+              className={cn(viewMode === "tree" && "bg-muted text-foreground")}
+              onClick={() => changeView("tree")}
+            >
+              <FolderTreeIcon />
+            </Button>
+          </div>
           <InputGroup className="w-full shrink-0 sm:w-56">
             <InputGroupAddon>
               <SearchIcon />
@@ -890,12 +996,16 @@ export function FilesPage() {
               <p className="text-sm text-pretty text-muted-foreground">
                 {t("files.loadFailed")}
               </p>
-              <Button size="sm" variant="outline" onClick={() => void list()}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void refreshAll()}
+              >
                 <RefreshCcwIcon data-icon="inline-start" />
                 {t("common.retry")}
               </Button>
             </div>
-          ) : visibleItems.length === 0 ? (
+          ) : orderedItems.length === 0 ? (
             <p className="px-4 py-16 text-center text-sm text-pretty text-muted-foreground">
               {!hasLocation
                 ? t("files.selectLocation")
@@ -905,30 +1015,31 @@ export function FilesPage() {
                     ? t("files.empty")
                     : t("files.noMatches")}
             </p>
+          ) : viewMode === "tree" ? (
+            <FileTree
+              items={orderedItems}
+              filter={filter}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onToggleSort={toggleSort}
+              nodeData={tree.nodeData}
+              isExpanded={tree.isExpanded}
+              ensureLoaded={tree.ensureLoaded}
+              retryNode={tree.retryNode}
+              onToggleExpanded={tree.toggleExpanded}
+              onEnterDir={enterDir}
+              {...itemActions}
+              selection={selectedNames}
+              onToggleSelected={toggleSelected}
+            />
           ) : (
             <FileTable
-              items={visibleItems}
+              items={tableItems}
               sortKey={sortKey}
               sortDir={sortDir}
               onToggleSort={toggleSort}
               onEnterDir={enterDir}
-              onDownload={(item) => void downloadItem(item)}
-              onRename={(item) => setRename({ item, name: itemName(item) })}
-              onCopy={(item) =>
-                setTransfer({
-                  kind: "copy",
-                  item,
-                  target: fsKind === "remote" ? remoteName : "",
-                })
-              }
-              onMove={(item) =>
-                setTransfer({
-                  kind: "move",
-                  item,
-                  target: fsKind === "remote" ? "" : remotePath,
-                })
-              }
-              onDelete={(item) => setDeleteTarget(item)}
+              {...itemActions}
               selection={selectedNames}
               onToggleSelected={toggleSelected}
               onToggleAll={toggleAll}
