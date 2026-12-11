@@ -119,7 +119,7 @@ export function NavigationSection() {
                   <span className="min-w-0 flex-1 truncate text-sm">
                     {t(item.labelKey)}
                   </span>
-                  <span className="hidden rounded-md bg-background px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground ring-1 ring-foreground/10 sm:inline">
+                  <span className="hidden rounded-md bg-background px-1.5 py-0.5 text-[11px] leading-none text-muted-foreground ring-1 ring-foreground/10 sm:inline">
                     {t(item.groupLabelKey)}
                   </span>
                   <div className="flex shrink-0 items-center gap-0.5">
