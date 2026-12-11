@@ -277,7 +277,7 @@ export function AreaChart({
           />
           <div
             ref={tipRef}
-            className="pointer-events-none absolute top-1 left-0 z-10 flex max-w-[min(85vw,24rem)] flex-col gap-0.5 rounded-md bg-popover px-2.5 py-1.5 text-[11px] leading-relaxed text-popover-foreground shadow-lg ring-1 ring-foreground/10"
+            className="pointer-events-none absolute top-1 left-0 z-10 flex max-w-[min(85vw,24rem)] flex-col gap-0.5 rounded-md bg-popover px-2.5 py-1.5 text-[11px] leading-relaxed text-popover-foreground shadow-(--shadow-popover) ring-1 ring-foreground/10"
             style={{ display: "none" }}
           />
           <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
