@@ -55,7 +55,10 @@ export function StatusButton({
           {node.detail}
         </span>
       </span>
-      <StatusChip status={node.status} />
+      {/* 列太窄时状态芯片会把标题挤没；窄列里的状态由下方「运行中的任务」列表给出。 */}
+      <span className="@max-[11.25rem]:hidden">
+        <StatusChip status={node.status} />
+      </span>
     </m.div>
   )
 }

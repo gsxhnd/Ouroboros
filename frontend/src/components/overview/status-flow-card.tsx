@@ -67,7 +67,7 @@ export function StatusFlowCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="grid min-w-0 grid-cols-[minmax(6rem,1fr)_4.5rem_minmax(6rem,1fr)] items-stretch justify-items-stretch gap-x-1">
-          <div className="flex min-w-0 flex-col justify-center gap-2">
+          <div className="@container flex min-w-0 flex-col justify-center gap-2">
             {leftNodes.length > 0 ? (
               leftNodes.map((node, index) => (
                 <StatusButton
@@ -95,7 +95,7 @@ export function StatusFlowCard({
               offlineLabel={t("shell.offline")}
             />
           </div>
-          <div className="flex min-w-0 flex-col justify-center gap-2">
+          <div className="@container flex min-w-0 flex-col justify-center gap-2">
             {rightNodes.length > 0 ? (
               rightNodes.map((node, index) => (
                 <StatusButton
@@ -272,7 +272,7 @@ function RcloneHub({
             state === "stopped" &&
               "bg-warning/10 text-warning-foreground ring-warning/40",
             state === "offline" &&
-              "bg-destructive/10 text-destructive ring-destructive/40"
+              "bg-destructive/10 text-destructive-foreground ring-destructive/40"
           )}
           animate={animated ? { scale: [1, 1.06, 1] } : { scale: 1 }}
           transition={
@@ -284,12 +284,12 @@ function RcloneHub({
           <CloudIcon className="size-5" aria-hidden />
         </m.span>
       </span>
-      <span className="text-[10px] leading-none font-medium text-muted-foreground">
+      <span className="text-[11px] leading-none font-medium text-muted-foreground">
         {label}
       </span>
       {version ? (
         <span
-          className="max-w-16 truncate text-[10px] leading-none text-muted-foreground/70"
+          className="max-w-16 truncate text-[11px] leading-none text-muted-foreground/70"
           title={version}
         >
           {version}
