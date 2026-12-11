@@ -44,7 +44,7 @@
     "mounts": "挂载",
     "mountsHint": "把 remote 目录挂到本地文件夹。",
     "settings": "设置",
-    "settingsHint": "连接参数、rclone 二进制与运行环境",
+    "settingsHint": "连接参数、外观、rclone 二进制与运行环境",
     "api": "接口演示",
     "storages": "存储"
   },
@@ -515,10 +515,39 @@
     "categories": "设置分区",
     "sections": {
       "connection": "连接",
+      "appearance": "外观",
       "notifications": "通知",
       "navigation": "导航",
       "binary": "rclone 二进制",
       "runtime": "运行环境"
+    },
+    "appearanceTitle": "外观",
+    "appearanceDescription": "改动即时生效，保存在当前浏览器。",
+    "resetAppearance": "恢复默认",
+    "appearanceReset": "外观已恢复默认",
+    "themeMode": "模式",
+    "themeLight": "浅色",
+    "themeDark": "深色",
+    "themeSystem": "跟随系统",
+    "accentColor": "主题色",
+    "accent": {
+      "indigo": "靛蓝",
+      "blue": "蓝",
+      "teal": "青",
+      "green": "绿",
+      "violet": "紫",
+      "orange": "橙"
+    },
+    "radius": "圆角",
+    "radiusOptions": {
+      "sm": "小",
+      "md": "标准",
+      "lg": "大"
+    },
+    "density": "密度",
+    "densityOptions": {
+      "compact": "紧凑",
+      "comfortable": "标准"
     },
     "saved": "设置已保存",
     "endpointTitle": "rclone endpoint",

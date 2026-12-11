@@ -84,13 +84,14 @@ export function AppHeader({
   mobile?: boolean
 }) {
   const { t } = useTranslation()
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
+  const dark = resolvedTheme === "dark"
   const sidebarLabel = mobile
     ? t("shell.openMenu")
     : sidebarCollapsed
       ? t("shell.expandSidebar")
       : t("shell.collapseSidebar")
-  const themeLabel = theme === "dark" ? t("shell.toLight") : t("shell.toDark")
+  const themeLabel = dark ? t("shell.toLight") : t("shell.toDark")
 
   return (
     <header
@@ -131,9 +132,9 @@ export function AppHeader({
             variant="ghost"
             size="icon-sm"
             aria-label={themeLabel}
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+            onClick={() => setTheme(dark ? "light" : "dark")}
           >
-            <ThemeGlyph dark={theme === "dark"} />
+            <ThemeGlyph dark={dark} />
           </Button>
         </Hint>
       </div>

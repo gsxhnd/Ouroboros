@@ -44,7 +44,7 @@
     "mounts": "Mounts",
     "mountsHint": "Mount a remote directory onto a local folder.",
     "settings": "Settings",
-    "settingsHint": "Connection, rclone binary and runtime",
+    "settingsHint": "Connection, appearance, rclone binary and runtime",
     "api": "API playground",
     "storages": "Storage"
   },
@@ -529,10 +529,39 @@
     "categories": "Settings sections",
     "sections": {
       "connection": "Connection",
+      "appearance": "Appearance",
       "notifications": "Notifications",
       "navigation": "Navigation",
       "binary": "rclone binary",
       "runtime": "Runtime"
+    },
+    "appearanceTitle": "Appearance",
+    "appearanceDescription": "Changes apply instantly and are saved in this browser.",
+    "resetAppearance": "Reset to defaults",
+    "appearanceReset": "Appearance reset to defaults",
+    "themeMode": "Mode",
+    "themeLight": "Light",
+    "themeDark": "Dark",
+    "themeSystem": "System",
+    "accentColor": "Accent color",
+    "accent": {
+      "indigo": "Indigo",
+      "blue": "Blue",
+      "teal": "Teal",
+      "green": "Green",
+      "violet": "Violet",
+      "orange": "Orange"
+    },
+    "radius": "Corner radius",
+    "radiusOptions": {
+      "sm": "Small",
+      "md": "Default",
+      "lg": "Large"
+    },
+    "density": "Density",
+    "densityOptions": {
+      "compact": "Compact",
+      "comfortable": "Default"
     },
     "saved": "Settings saved",
     "endpointTitle": "rclone endpoint",

@@ -34,7 +34,8 @@ export function CommandPalette() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const navItems = useNavItems()
-  const { theme, setTheme } = useTheme()
+  const { resolvedTheme, setTheme } = useTheme()
+  const dark = resolvedTheme === "dark"
   const running = useRcloneStore((state) => state.status?.running ?? false)
   const start = useRcloneStore((state) => state.start)
   const stop = useRcloneStore((state) => state.stop)
@@ -115,14 +116,10 @@ export function CommandPalette() {
                 {running ? t("command.stopRclone") : t("command.startRclone")}
               </CommandItem>
               <CommandItem
-                onSelect={() =>
-                  run(() => setTheme(theme === "dark" ? "light" : "dark"))
-                }
+                onSelect={() => run(() => setTheme(dark ? "light" : "dark"))}
               >
-                {theme === "dark" ? <SunIcon /> : <MoonIcon />}
-                {theme === "dark"
-                  ? t("command.lightTheme")
-                  : t("command.darkTheme")}
+                {dark ? <SunIcon /> : <MoonIcon />}
+                {dark ? t("command.lightTheme") : t("command.darkTheme")}
               </CommandItem>
               <CommandItem
                 onSelect={() => run(() => changeLanguage(nextLocale))}

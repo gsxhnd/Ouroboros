@@ -29,6 +29,7 @@
   --color-input: var(--input);
   --color-border: var(--border);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
@@ -60,45 +61,69 @@
  * 调色板在 shadcn 中性灰的基础上染上一层极浅的靛蓝（hue 264），
  * 让暗色背景不发光发灰、亮色背景不发冷；primary 用品牌靛蓝，
  * 进度条、主按钮、激活指示都能共享同一品牌色。
+ *
+ * 品牌色拆成色相 / 彩度 / 明度三个参数（--brand-*），主题色预设只覆盖
+ * 这几个数（见下方 [data-accent]），派生色统一在这里算，换主题色不用把
+ * 整套变量再抄一遍。明暗各有一组明度 / 彩度：亮色里主色要够深才压得住
+ * 白字，暗色里要够亮才不陷进背景。
  */
 :root {
   color-scheme: light;
+  --brand-h: 265;
+  --brand-c: 0.176;
+  --brand-l: 0.512;
+  --brand-c-dark: 0.152;
+  --brand-l-dark: 0.687;
+  --chart-2-h: 230;
+
   --background: oklch(0.987 0.003 262);
   --foreground: oklch(0.182 0.014 262);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.182 0.014 262);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.182 0.014 262);
-  --primary: oklch(0.512 0.176 265);
-  --primary-foreground: oklch(0.985 0.005 262);
+  --primary: oklch(var(--brand-l) var(--brand-c) var(--brand-h));
+  --primary-foreground: oklch(0.985 0.005 var(--brand-h));
   --secondary: oklch(0.958 0.007 262);
   --secondary-foreground: oklch(0.262 0.02 262);
   --muted: oklch(0.955 0.007 262);
-  --muted-foreground: oklch(0.528 0.016 262);
+  --muted-foreground: oklch(0.505 0.018 262);
   --accent: oklch(0.943 0.011 262);
   --accent-foreground: oklch(0.262 0.02 262);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.235 27.325);
+  /* 危险色文字，用在 destructive 淡色底（按钮、徽标、状态芯片）上：
+     淡红底会吃掉一部分对比，文字要比纯底上的 --destructive 再收一档。 */
+  --destructive-foreground: oklch(0.5 0.21 27.325);
   --success: oklch(0.55 0.13 155);
   --success-foreground: oklch(0.36 0.07 155);
   --warning: oklch(0.62 0.12 75);
   --warning-foreground: oklch(0.4 0.08 65);
   --border: oklch(0.908 0.009 262);
-  --input: oklch(0.908 0.009 262);
-  --ring: oklch(0.628 0.13 265);
-  --chart-1: oklch(0.512 0.176 265);
-  --chart-2: oklch(0.637 0.163 230);
+  --input: oklch(0.868 0.011 262);
+  --ring: oklch(0.628 calc(var(--brand-c) * 0.74) var(--brand-h));
+  --chart-1: oklch(var(--brand-l) var(--brand-c) var(--brand-h));
+  --chart-2: oklch(0.637 0.163 var(--chart-2-h));
   --chart-3: oklch(0.696 0.17 162);
   --chart-4: oklch(0.769 0.178 80);
   --chart-5: oklch(0.645 0.246 16);
   --radius: 0.75rem;
   --sidebar: oklch(0.975 0.005 262);
   --sidebar-foreground: oklch(0.182 0.014 262);
-  --sidebar-primary: oklch(0.512 0.176 265);
-  --sidebar-primary-foreground: oklch(0.985 0.005 262);
+  --sidebar-primary: oklch(var(--brand-l) var(--brand-c) var(--brand-h));
+  --sidebar-primary-foreground: oklch(0.985 0.005 var(--brand-h));
   --sidebar-accent: oklch(0.943 0.011 262);
   --sidebar-accent-foreground: oklch(0.262 0.02 262);
   --sidebar-border: oklch(0.908 0.009 262);
-  --sidebar-ring: oklch(0.628 0.13 265);
+  --sidebar-ring: oklch(0.628 calc(var(--brand-c) * 0.74) var(--brand-h));
+  /* 浮层阴影一律用黑色：早先按 --foreground 混色，暗色下会变成卡片
+     周围一圈发白的「光晕」。暗色里阴影本来就几乎看不见，层级主要靠
+     ring 和更亮的底色，这里的值只是别让它彻底消失。 */
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 5%);
+  --shadow-card-hover: 0 12px 28px -18px oklch(0 0 0 / 45%);
+  --shadow-popover:
+    0 1px 2px oklch(0 0 0 / 6%), 0 10px 28px -10px oklch(0 0 0 / 20%);
+  --shadow-dialog:
+    0 2px 6px oklch(0 0 0 / 8%), 0 28px 64px -18px oklch(0 0 0 / 30%);
 }
 
 .dark {
@@ -109,8 +134,8 @@
   --card-foreground: oklch(0.946 0.009 262);
   --popover: oklch(0.213 0.018 262);
   --popover-foreground: oklch(0.946 0.009 262);
-  --primary: oklch(0.687 0.152 265);
-  --primary-foreground: oklch(0.164 0.03 262);
+  --primary: oklch(var(--brand-l-dark) var(--brand-c-dark) var(--brand-h));
+  --primary-foreground: oklch(0.164 0.03 var(--brand-h));
   --secondary: oklch(0.27 0.02 262);
   --secondary-foreground: oklch(0.946 0.009 262);
   --muted: oklch(0.256 0.018 262);
@@ -118,26 +143,116 @@
   --accent: oklch(0.28 0.022 262);
   --accent-foreground: oklch(0.946 0.009 262);
   --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: oklch(0.84 0.12 22.216);
   --success: oklch(0.74 0.14 155);
   --success-foreground: oklch(0.88 0.05 155);
   --warning: oklch(0.8 0.12 80);
   --warning-foreground: oklch(0.92 0.04 85);
   --border: oklch(1 0 0 / 11%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.687 0.152 265);
-  --chart-1: oklch(0.687 0.152 265);
-  --chart-2: oklch(0.746 0.16 230);
+  --ring: oklch(var(--brand-l-dark) var(--brand-c-dark) var(--brand-h));
+  --chart-1: oklch(var(--brand-l-dark) var(--brand-c-dark) var(--brand-h));
+  --chart-2: oklch(0.746 0.16 var(--chart-2-h));
   --chart-3: oklch(0.795 0.155 162);
   --chart-4: oklch(0.828 0.157 80);
   --chart-5: oklch(0.712 0.18 16);
   --sidebar: oklch(0.185 0.017 262);
   --sidebar-foreground: oklch(0.946 0.009 262);
-  --sidebar-primary: oklch(0.687 0.152 265);
-  --sidebar-primary-foreground: oklch(0.164 0.03 262);
+  --sidebar-primary: oklch(
+    var(--brand-l-dark) var(--brand-c-dark) var(--brand-h)
+  );
+  --sidebar-primary-foreground: oklch(0.164 0.03 var(--brand-h));
   --sidebar-accent: oklch(0.28 0.022 262);
   --sidebar-accent-foreground: oklch(0.946 0.009 262);
   --sidebar-border: oklch(1 0 0 / 11%);
-  --sidebar-ring: oklch(0.687 0.152 265);
+  --sidebar-ring: oklch(var(--brand-l-dark) var(--brand-c-dark) var(--brand-h));
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 30%);
+  --shadow-card-hover: 0 12px 28px -18px oklch(0 0 0 / 70%);
+  --shadow-popover:
+    0 1px 2px oklch(0 0 0 / 35%), 0 12px 32px -10px oklch(0 0 0 / 60%);
+  --shadow-dialog:
+    0 2px 6px oklch(0 0 0 / 40%), 0 30px 70px -18px oklch(0 0 0 / 70%);
+}
+
+/*
+ * 主题色预设：只覆盖品牌参数，其余全部由上面的公式派生。每组都按
+ * 「主色压白字 ≥ 4.5:1、主色当文字压卡片 ≥ 4.5:1」挑过明度；
+ * 绿 / 青在暗色里天生更亮，明度给得比靛蓝高一档免得发白。
+ * blue 的色相离 chart-2（青蓝）太近，单独把 chart-2 挪到 200。
+ */
+[data-accent="blue"] {
+  --brand-h: 250;
+  --brand-c: 0.17;
+  --brand-l: 0.52;
+  --brand-c-dark: 0.15;
+  --brand-l-dark: 0.69;
+  --chart-2-h: 200;
+}
+
+[data-accent="teal"] {
+  --brand-h: 185;
+  --brand-c: 0.115;
+  --brand-l: 0.5;
+  --brand-c-dark: 0.11;
+  --brand-l-dark: 0.72;
+}
+
+[data-accent="green"] {
+  --brand-h: 150;
+  --brand-c: 0.15;
+  --brand-l: 0.5;
+  --brand-c-dark: 0.15;
+  --brand-l-dark: 0.74;
+}
+
+[data-accent="violet"] {
+  --brand-h: 300;
+  --brand-c: 0.19;
+  --brand-l: 0.5;
+  --brand-c-dark: 0.16;
+  --brand-l-dark: 0.7;
+}
+
+[data-accent="orange"] {
+  --brand-h: 50;
+  --brand-c: 0.17;
+  --brand-l: 0.55;
+  --brand-c-dark: 0.15;
+  --brand-l-dark: 0.74;
+}
+
+/* 设置页的主题色块：带 data-accent 的元素按自己的品牌参数算一份主色，
+   这样色块和真正生效的主色出自同一组数，不会各写各的。 */
+[data-accent] {
+  --swatch: oklch(var(--brand-l) var(--brand-c) var(--brand-h));
+  --swatch-on: oklch(0.985 0.005 var(--brand-h));
+}
+
+.dark [data-accent] {
+  --swatch: oklch(var(--brand-l-dark) var(--brand-c-dark) var(--brand-h));
+  --swatch-on: oklch(0.164 0.03 var(--brand-h));
+}
+
+/* 圆角：组件走的是 --radius 派生的比例尺（lg = 1×、xl = 1.4×…），改这一个数整体跟着变。 */
+[data-radius="sm"] {
+  --radius: 0.5rem;
+}
+
+[data-radius="md"] {
+  --radius: 0.75rem;
+}
+
+[data-radius="lg"] {
+  --radius: 1rem;
+}
+
+/*
+ * 密度：Tailwind 的间距都按 calc(var(--spacing) * n) 算，改 --spacing
+ * 等于整体收紧留白和控件高度（h-8 从 32px 到 28px），字号不动——
+ * 中文小字再缩就不好读了。
+ */
+html[data-density="compact"] {
+  --spacing: 0.21875rem;
 }
 
 @layer base {
@@ -205,7 +320,7 @@
  * 任务卡片以前写的是 hover:border，但卡片用的是 ring，那条规则不会生效。
  */
 [data-slot="card"] {
-  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 5%, transparent);
+  box-shadow: var(--shadow-card);
 }
 
 .surface-interactive {
@@ -218,8 +333,7 @@
 
 .surface-interactive:hover {
   background-color: color-mix(in oklab, var(--card) 90%, var(--foreground));
-  box-shadow: 0 12px 28px -18px
-    color-mix(in oklab, var(--foreground) 45%, transparent);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .surface-interactive:active {
@@ -435,8 +549,7 @@
 
 .overview-stat:hover {
   transform: translateY(-2px);
-  box-shadow: 0 10px 22px -16px
-    color-mix(in oklab, var(--foreground) 55%, transparent);
+  box-shadow: var(--shadow-card-hover);
 }
 
 /*

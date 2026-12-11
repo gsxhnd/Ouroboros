@@ -6,6 +6,7 @@ import {
   BinaryIcon,
   CableIcon,
   ListOrderedIcon,
+  PaletteIcon,
   ServerIcon,
 } from "lucide-react"
 
@@ -29,6 +30,11 @@ const SECTIONS = [
     path: "connection",
     labelKey: "settings.sections.connection",
     icon: CableIcon,
+  },
+  {
+    path: "appearance",
+    labelKey: "settings.sections.appearance",
+    icon: PaletteIcon,
   },
   {
     path: "notifications",

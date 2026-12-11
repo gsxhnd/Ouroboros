@@ -85,12 +85,15 @@ function SidebarItem({
         buttonVariants({ variant: "ghost", size: "lg" }),
         "sidebar-item relative w-full justify-start px-2.5",
         active
-          ? "font-medium text-sidebar-accent-foreground hover:bg-transparent hover:text-sidebar-accent-foreground"
+          ? "font-medium text-sidebar-accent-foreground hover:bg-transparent hover:text-sidebar-accent-foreground [&_svg]:text-sidebar-primary"
           : "text-muted-foreground"
       )}
     >
       {active ? (
-        <ActivePill layoutId="sidebar-active" className="bg-sidebar-accent" />
+        <ActivePill
+          layoutId="sidebar-active"
+          className="bg-sidebar-primary/10"
+        />
       ) : null}
       <span className="relative z-10 flex min-w-0 items-center gap-2.5">
         {icon}
