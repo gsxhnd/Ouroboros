@@ -27,7 +27,7 @@ const STATUS_TONES: Record<string, Tone> = {
 const TONE_CLASS: Record<Tone, string> = {
   ok: "bg-success/12 text-success-foreground",
   busy: "bg-warning/15 text-warning-foreground",
-  bad: "bg-destructive/10 text-destructive",
+  bad: "bg-destructive/10 text-destructive-foreground",
   idle: "bg-muted text-muted-foreground",
 }
 
