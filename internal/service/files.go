@@ -218,8 +218,10 @@ func (s *Files) OpenDownload(ctx context.Context, query FileQuery) (*DownloadStr
 	if err != nil {
 		return nil, err
 	}
-	if locator.Remote == "" || strings.Contains(locator.Remote, "/") {
-		return nil, invalidRequest("download requires the name of a file inside the current directory")
+	// 相对路径已由 paths.ValidateRelative 校验（拒绝绝对路径与 ".."），
+	// 因此允许任意深度的嵌套文件路径：文件树模式会直接下载子目录里的文件。
+	if locator.Remote == "" {
+		return nil, invalidRequest("download requires the path of a file")
 	}
 	name := filepath.Base(locator.Remote)
 	response, err := s.state.Rclone.CallInternal(ctx, "operations/stat", map[string]any{

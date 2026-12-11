@@ -46,6 +46,9 @@ func TestFilesDownload(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(local, "hello.txt"), []byte("hello download"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(local, "sub", "nested.txt"), []byte("nested download"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	state, err := app.New(context.Background(), app.Config{
 		DataDir:      dir,
 		RcloneBin:    "rclone",
@@ -74,6 +77,17 @@ func TestFilesDownload(t *testing.T) {
 	}
 	if lengths := res.Header().Get("Content-Length"); lengths != "14" {
 		t.Fatal(lengths)
+	}
+
+	// 子目录里的文件可以按相对路径下载（文件树模式依赖这一行为）。
+	req = httptest.NewRequest(http.MethodGet, "/api/files/download?fs="+local+"&remote=sub/nested.txt", nil)
+	res = httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatal(res.Code, res.Body.String())
+	}
+	if res.Body.String() != "nested download" {
+		t.Fatalf("downloaded %q", res.Body.String())
 	}
 
 	// 目录与不存在的文件都要给出明确错误。
