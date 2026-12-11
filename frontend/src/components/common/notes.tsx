@@ -62,7 +62,7 @@ export function ErrorNote({
       role="alert"
       className="flex animate-in flex-wrap items-center justify-between gap-2 rounded-lg bg-destructive/10 px-3 py-2 ring-1 ring-destructive/30 duration-200 fade-in-0 slide-in-from-top-1"
     >
-      <p className="min-w-0 flex-1 text-sm leading-relaxed text-pretty break-all text-destructive-foreground">
+      <p className="text-destructive-foreground min-w-0 flex-1 text-sm leading-relaxed text-pretty break-all">
         {children}
       </p>
       {onRetry ? (

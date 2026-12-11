@@ -41,7 +41,7 @@ function RunDetail({ run }: { run: SyncRun }) {
       {run.error ? (
         <div className="flex items-start gap-2 rounded-md bg-destructive/10 px-3 py-2">
           <p
-            className="min-w-0 flex-1 font-mono whitespace-pre-wrap text-destructive-foreground"
+            className="text-destructive-foreground min-w-0 flex-1 font-mono whitespace-pre-wrap"
             data-testid="run-error"
           >
             {run.error}

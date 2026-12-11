@@ -272,7 +272,7 @@ function RcloneHub({
             state === "stopped" &&
               "bg-warning/10 text-warning-foreground ring-warning/40",
             state === "offline" &&
-              "bg-destructive/10 text-destructive-foreground ring-destructive/40"
+              "text-destructive-foreground bg-destructive/10 ring-destructive/40"
           )}
           animate={animated ? { scale: [1, 1.06, 1] } : { scale: 1 }}
           transition={
