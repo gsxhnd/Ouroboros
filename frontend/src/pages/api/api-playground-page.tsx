@@ -160,7 +160,10 @@ export function ApiPlaygroundPage() {
         setListening(false)
         sseRef.current = null
         toast.error(message)
-      }
+      },
+      undefined,
+      // playground 的语义是“断开即停止”，不自动重连。
+      { reconnect: false }
     )
     toast.success(t("api.sseConnected"))
   }

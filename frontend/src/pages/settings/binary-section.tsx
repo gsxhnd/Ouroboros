@@ -25,7 +25,7 @@ import { translateOr } from "@/i18n/lookup"
 import { SettingsLoading } from "@/pages/settings/sections"
 import { useSettingsDocument } from "@/hooks/use-settings"
 import { formatBytes } from "@/lib/format"
-import { call } from "@/lib/http/client"
+import { call, callQuiet } from "@/lib/http/client"
 import { openEventSource, parseEventPayload } from "@/lib/http/sse"
 import { useRcloneStore } from "@/stores/rclone-store"
 import type {
@@ -103,6 +103,28 @@ export function BinarySection() {
     }
   }, [])
 
+  /** 回拉一个下载的最新快照：连接前已落定的终态事件 SSE 收不到。 */
+  const refetchDownload = useCallback(
+    async (id: string) => {
+      try {
+        const next = await callQuiet<RcloneDownloadSnapshot>(
+          `/api/rclone/downloads/${encodeURIComponent(id)}`
+        )
+        setDownloads((current) => upsertDownload(current, next))
+        if (isTerminalDownload(next)) {
+          closeStream(id)
+          if (next.status === "completed") {
+            void rescan()
+          }
+        }
+      } catch {
+        // 暂时拉不到（网络抖动、快照已过保留窗口）：保持现状，SSE 自身的
+        // 重连与后续事件会继续推进状态。
+      }
+    },
+    [closeStream, rescan]
+  )
+
   /** 开始跟踪一个下载：先记录快照，再订阅它的 SSE 进度事件。 */
   const watchDownload = useCallback(
     (snapshot: RcloneDownloadSnapshot) => {
@@ -125,11 +147,13 @@ export function BinarySection() {
               void rescan()
             }
           }
-        }
+        },
+        undefined,
+        () => void refetchDownload(snapshot.id)
       )
       streamsRef.current.set(snapshot.id, close)
     },
-    [closeStream, rescan]
+    [closeStream, rescan, refetchDownload]
   )
 
   // 卸载时关闭所有仍在进行中的下载事件流。
