@@ -47,6 +47,9 @@ func send(handler http.Handler, method, target, body string) (int, map[string]an
 		reader = strings.NewReader(body)
 	}
 	req := httptest.NewRequest(method, target, reader)
+	// httptest 默认 Host 是 example.com；无 token 模式要求回环 Host（防
+	// DNS rebinding），真实服务收到的也是 127.0.0.1:port。
+	req.Host = "127.0.0.1:8080"
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

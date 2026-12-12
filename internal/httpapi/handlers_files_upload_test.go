@@ -25,6 +25,7 @@ func TestFilesUploadValidationWithoutRclone(t *testing.T) {
 	_, _ = part.Write([]byte("hi"))
 	_ = writer.Close()
 	req := httptest.NewRequest(http.MethodPost, "/api/files/upload?fs="+local, body)
+	req.Host = "127.0.0.1:8080"
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
@@ -34,6 +35,7 @@ func TestFilesUploadValidationWithoutRclone(t *testing.T) {
 
 	// 非 multipart 请求体直接拒绝。
 	req = httptest.NewRequest(http.MethodPost, "/api/files/upload?fs="+local, bytes.NewBufferString("{}"))
+	req.Host = "127.0.0.1:8080"
 	req.Header.Set("Content-Type", "application/json")
 	res = httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
@@ -73,6 +75,7 @@ func TestFilesUpload(t *testing.T) {
 		_, _ = part.Write([]byte("uploaded: " + name))
 		_ = writer.Close()
 		req := httptest.NewRequest(http.MethodPost, "/api/files/upload?fs="+local+"&remote="+targetDir, body)
+		req.Host = "127.0.0.1:8080"
 		req.Header.Set("Content-Type", writer.FormDataContentType())
 		res := httptest.NewRecorder()
 		handler.ServeHTTP(res, req)
@@ -114,6 +117,7 @@ func TestFilesUpload(t *testing.T) {
 	_, _ = part2.Write([]byte("nope"))
 	_ = writer2.Close()
 	req2 := httptest.NewRequest(http.MethodPost, "/api/files/upload?fs="+local+"&remote=incoming&name=..%2Fescape.txt", body2)
+	req2.Host = "127.0.0.1:8080"
 	req2.Header.Set("Content-Type", writer2.FormDataContentType())
 	res2 := httptest.NewRecorder()
 	handler.ServeHTTP(res2, req2)

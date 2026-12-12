@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"crypto/subtle"
+	"net"
 	"net/http"
 	"strings"
 
@@ -26,6 +27,14 @@ func withAuth(token string, origins []string, next http.Handler) http.Handler {
 		// POST, and several state-changing endpoints accept an empty body.
 		if !originAllowed(r, allowed) {
 			writeAPIError(w, http.StatusForbidden, "forbidden", "cross-origin requests are not allowed", map[string]any{})
+			return
+		}
+		// 无 token（回环模式）时还要求 Host 是回环地址：Origin 与 Host 相等
+		// 的“同源”判断在 DNS rebinding 下会被绕过（攻击者域名 TTL=0 指向
+		// 127.0.0.1，页面与 Host 都是 evil.com）。浏览器页面无法伪造回环
+		// Host，这一层把该类页面挡在 API 之外；配置了 token 的部署不受限。
+		if token == "" && !loopbackHost(r.Host) {
+			writeAPIError(w, http.StatusForbidden, "forbidden", "tokenless mode only accepts loopback hosts", map[string]any{})
 			return
 		}
 		if token != "" {
@@ -58,6 +67,21 @@ func originAllowed(r *http.Request, allowed map[string]struct{}) bool {
 		}
 	}
 	return false
+}
+
+// loopbackHost 报告 Host 头的主机部分是否为回环地址（127.0.0.1/::1/
+// localhost）。Host 一定带端口；解析失败按非回环处理。
+func loopbackHost(host string) bool {
+	hostname := host
+	if parsed, _, err := net.SplitHostPort(host); err == nil {
+		hostname = parsed
+	}
+	hostname = strings.Trim(hostname, "[]")
+	if strings.EqualFold(hostname, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(hostname)
+	return ip != nil && ip.IsLoopback()
 }
 
 func bearerToken(r *http.Request) string {

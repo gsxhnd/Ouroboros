@@ -64,6 +64,7 @@ func TestFilesDownload(t *testing.T) {
 	handler := newTestHandler(state)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/files/download?fs="+local+"&remote=hello.txt", nil)
+	req.Host = "127.0.0.1:8080"
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
@@ -81,6 +82,7 @@ func TestFilesDownload(t *testing.T) {
 
 	// 子目录里的文件可以按相对路径下载（文件树模式依赖这一行为）。
 	req = httptest.NewRequest(http.MethodGet, "/api/files/download?fs="+local+"&remote=sub/nested.txt", nil)
+	req.Host = "127.0.0.1:8080"
 	res = httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
@@ -92,12 +94,14 @@ func TestFilesDownload(t *testing.T) {
 
 	// 目录与不存在的文件都要给出明确错误。
 	req = httptest.NewRequest(http.MethodGet, "/api/files/download?fs="+local+"&remote=sub", nil)
+	req.Host = "127.0.0.1:8080"
 	res = httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusBadRequest {
 		t.Fatal(res.Code, res.Body.String())
 	}
 	req = httptest.NewRequest(http.MethodGet, "/api/files/download?fs="+local+"&remote=missing.txt", nil)
+	req.Host = "127.0.0.1:8080"
 	res = httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusNotFound {
