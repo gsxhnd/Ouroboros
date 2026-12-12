@@ -23,6 +23,15 @@ function RunDetail({ run }: { run: SyncRun }) {
   const { t } = useTranslation()
   const stats = run.stats
   const log = run.log ?? []
+  // 同名同错误同动作的条目会重复：按出现次数去重生成 key，
+  // 既唯一也不用数组索引（索引作 key 会让展开态在列表变化时错位）。
+  const keyCounts = new Map<string, number>()
+  const keyedLog = log.map((entry) => {
+    const base = `${entry.name}:${entry.error ?? ""}:${entry.what ?? ""}`
+    const seen = keyCounts.get(base) ?? 0
+    keyCounts.set(base, seen + 1)
+    return { entry, key: seen === 0 ? base : `${base}#${seen}` }
+  })
 
   const copyError = async () => {
     if (!run.error) {
@@ -84,11 +93,11 @@ function RunDetail({ run }: { run: SyncRun }) {
             {t("sync.runLogTitle", { count: log.length })}
           </p>
           <ul className="flex flex-col gap-1">
-            {log.map((entry) => {
+            {keyedLog.map(({ entry, key }) => {
               const action = transferActionLabel(entry.what, t)
               return (
                 <li
-                  key={`${entry.name}:${entry.error ?? ""}:${entry.what ?? ""}`}
+                  key={key}
                   className="rounded-md bg-muted/60 px-2.5 py-1.5 font-mono break-all"
                 >
                   <span className="text-foreground">{entry.name}</span>
