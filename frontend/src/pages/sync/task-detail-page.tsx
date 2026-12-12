@@ -16,7 +16,10 @@ import {
   ResyncConfirmDialog,
   RunConfirmDialog,
 } from "@/components/sync/confirm-dialogs"
-import { EndpointPair } from "@/components/common/endpoint-pair"
+import {
+  EndpointPair,
+  EndpointSummary,
+} from "@/components/common/endpoint-pair"
 import { EmptyHint, ErrorNote, WarningNote } from "@/components/common/notes"
 import { RunListSkeleton } from "@/components/common/skeletons"
 import {
@@ -241,11 +244,8 @@ export function TaskDetailPage() {
     if (!task) {
       return
     }
-    if (task.last_result?.status !== "succeeded") {
-      setResyncConfirmOpen(true)
-      return
-    }
-    runTask(task.id, { resync: true }).catch(() => undefined)
+    // resync 会双向传播删除，无论上次结果如何都先确认。
+    setResyncConfirmOpen(true)
   }
 
   const confirmDelete = async () => {
@@ -566,7 +566,17 @@ export function TaskDetailPage() {
         confirmLabel={t("common.delete")}
         onOpenChange={setDeleteOpen}
         onConfirm={() => void confirmDelete()}
-      />
+      >
+        {/* 删除任务的 source/target，确认前核对影响哪条同步边。 */}
+        {task ? (
+          <EndpointSummary
+            sourceLabel={t("sync.source")}
+            source={endpointLabel(task.source)}
+            targetLabel={t("sync.target")}
+            target={endpointLabel(task.target)}
+          />
+        ) : null}
+      </ConfirmNameDialog>
     </PageContainer>
   )
 }

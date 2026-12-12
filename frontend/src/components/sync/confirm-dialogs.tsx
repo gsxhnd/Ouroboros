@@ -93,8 +93,18 @@ export function ResyncConfirmDialog({
         <DialogHeader>
           <DialogTitle>{t("sync.resyncTitle")}</DialogTitle>
         </DialogHeader>
-        <div className="text-sm leading-relaxed text-muted-foreground">
-          {t("sync.resyncWarning")}
+        <div className="flex flex-col gap-3 text-sm">
+          {task ? (
+            <EndpointSummary
+              sourceLabel={t("sync.source")}
+              source={endpointLabel(task.source)}
+              targetLabel={t("sync.target")}
+              target={endpointLabel(task.target)}
+            />
+          ) : null}
+          <p className="leading-relaxed text-muted-foreground">
+            {t("sync.resyncWarning")}
+          </p>
         </div>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>

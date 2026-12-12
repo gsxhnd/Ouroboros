@@ -29,7 +29,12 @@ import { ActiveJobRow } from "@/components/common/job-rows"
 import { SyncCharts } from "@/components/sync/sync-charts"
 import { TaskCard } from "@/components/sync/task-card"
 import { Collapse, PAGE_GAP, Stagger } from "@/components/motion/reveal"
-import { bisyncNeedsResync, isFailureStatus } from "@/lib/sync/labels"
+import { EndpointSummary } from "@/components/common/endpoint-pair"
+import {
+  bisyncNeedsResync,
+  endpointLabel,
+  isFailureStatus,
+} from "@/lib/sync/labels"
 import {
   filterTasks,
   sortTasks,
@@ -178,11 +183,9 @@ export function SyncPage() {
   }
 
   const requestResync = (task: SyncTask) => {
-    if (task.last_result?.status !== "succeeded") {
-      setResyncConfirm(task)
-      return
-    }
-    runTask(task.id, { resync: true }).catch(() => undefined)
+    // resync 会双向传播删除，无论上次结果如何都先确认（与首次运行一致），
+    // 不允许“上次成功后”静默直发。
+    setResyncConfirm(task)
   }
 
   const stopTask = (task: SyncTask) => {
@@ -437,7 +440,17 @@ export function SyncPage() {
             void confirmDelete(deleteConfirm)
           }
         }}
-      />
+      >
+        {/* 删除任务的 source/target，确认前核对影响哪条同步边。 */}
+        {deleteConfirm ? (
+          <EndpointSummary
+            sourceLabel={t("sync.source")}
+            source={endpointLabel(deleteConfirm.source)}
+            targetLabel={t("sync.target")}
+            target={endpointLabel(deleteConfirm.target)}
+          />
+        ) : null}
+      </ConfirmNameDialog>
     </PageContainer>
   )
 }
