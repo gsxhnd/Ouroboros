@@ -63,6 +63,9 @@ func run(args cli.ServerArgs) error {
 	}
 	slog.Info("ourboros server listening", "url", running.URL)
 	<-ctx.Done()
+	// 恢复默认信号处理：清理可能很慢（逐个卸载挂载、等任务收尾），用户
+	// 第二次 Ctrl-C 应该能强制退出，而不是被 NotifyContext 继续吞掉。
+	stop()
 	<-running.Done
 	return nil
 }

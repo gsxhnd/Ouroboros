@@ -6,6 +6,7 @@ import (
 
 	"github.com/gsxhnd/ourboros/internal/app"
 	"github.com/gsxhnd/ourboros/internal/cli"
+	"github.com/gsxhnd/ourboros/internal/core"
 	"github.com/gsxhnd/ourboros/internal/scheduler"
 	"github.com/gsxhnd/ourboros/internal/service"
 	"github.com/gsxhnd/ourboros/internal/webui"
@@ -36,8 +37,16 @@ func Run(ctx context.Context, args cli.ServerArgs) (*Running, error) {
 	} else {
 		slog.Info("API-only mode. Pass --webui / --web-dir or set OURBOROS_WEB_DIR to serve the UI.")
 	}
-	go scheduler.Run(ctx, state.Workspace, state.Jobs)
-	return start(ctx, state, service.New(state), args.Host, args.Port, webDir)
+	running, err := start(ctx, state, service.New(state), args.Host, args.Port, webDir)
+	if err != nil {
+		// start 失败（端口被占等）后进程会直接退出，而 rclone rcd 已经被
+		// EnsureRunning 拉起且不随进程死亡：这里必须显式回收，否则每次
+		// 启动失败都留下一个孤儿 rcd。
+		state.Close()
+		return nil, err
+	}
+	core.Go("scheduler", func() { scheduler.Run(ctx, state.Workspace, state.Jobs) })
+	return running, nil
 }
 
 func resolveWeb(args cli.ServerArgs) (string, error) {

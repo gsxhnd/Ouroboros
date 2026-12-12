@@ -31,6 +31,11 @@ func start(ctx context.Context, state *app.State, svcs *service.Services, host s
 	server := &http.Server{
 		Handler:     httpapi.Handler(svcs, webDir),
 		BaseContext: func(net.Listener) context.Context { return ctx },
+		// 只限 header/idle：Read/WriteTimeout 会掐断 SSE 长连接与大文件
+		// 下载/上传，ReadHeaderTimeout 足以挡住慢速请求头占用连接
+		// （该阶段发生在鉴权之前）。
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	go func() {
 		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
@@ -44,7 +49,11 @@ func start(ctx context.Context, state *app.State, svcs *service.Services, host s
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		_ = server.Shutdown(shutdownCtx)
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			// 有请求没在预算内结束（大文件下载、卡住的连接）：强制关掉
+			// 连接，否则 state.Close 之后它们还会对着已关闭的存储继续跑。
+			_ = server.Close()
+		}
 		state.Close()
 	}()
 	return &Running{URL: "http://" + listener.Addr().String(), Done: done}, nil
