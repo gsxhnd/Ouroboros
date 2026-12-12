@@ -45,11 +45,13 @@ export const useStorageStore = create<StorageState>()((set, get) => {
     const run = async () => {
       try {
         await request()
+      } catch (cause) {
+        // call() 已经弹出错误提示；回滚到服务端最新快照后把错误交还
+        // 调用方——吞掉它会让页面在删除失败时照样弹“已删除”。
         await get().load()
-      } catch {
-        // call() 已经弹出错误提示；回滚到服务端最新快照。
-        await get().load()
+        throw cause
       }
+      await get().load()
     }
     queue = queue.then(run, run)
     return queue
@@ -72,8 +74,9 @@ export const useStorageStore = create<StorageState>()((set, get) => {
             nodes: StorageNode[]
             edges: ConnectionEdge[]
           }>("/api/workspace"),
+          // 单项失败保留旧值：一次网络抖动不该把 remotes/家目录清空。
           callQuiet<{ remotes: RemoteInfo[] }>("/api/remotes").catch(() => ({
-            remotes: [] as RemoteInfo[],
+            remotes: get().remotes,
           })),
           callQuiet<SystemInfo>("/api/system/info").catch(() => null),
         ])
@@ -82,7 +85,7 @@ export const useStorageStore = create<StorageState>()((set, get) => {
           nodes: doc.nodes,
           edges: doc.edges,
           remotes: remotesData.remotes,
-          homeDir: info?.home_dir ?? null,
+          homeDir: info === null ? get().homeDir : (info.home_dir ?? null),
           loaded: true,
           error: null,
         })

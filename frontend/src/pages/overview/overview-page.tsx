@@ -35,7 +35,7 @@ export function OverviewPage() {
         <StatusFlowCard
           status={status}
           pulse={pulse}
-          onStopJob={(jobId) => void stopJob(jobId)}
+          onStopJob={(jobId) => void stopJob(jobId).catch(() => undefined)}
         />
       </Reveal>
 

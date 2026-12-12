@@ -51,12 +51,27 @@ function upsertSnapshot(
  */
 export const useMountStore = create<MountState>()((set, get) => {
   let queue: Promise<void> = Promise.resolve()
+  // 读请求的代数与写代数：load 返回时若有更新的 load 或写操作发生，
+  // 丢弃这份快照，避免旧数据覆盖刚写入的内容。
+  let loadSeq = 0
+  let writeEpoch = 0
+
+  const enqueue = (run: () => Promise<void>): Promise<void> => {
+    const result = queue.then(run, run)
+    // queue 本身永不 reject：失败的结果只交给调用方。
+    queue = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
+  }
 
   const commit = (
     request: () => Promise<{ task: MountTask; revision?: number }>
   ): Promise<MountTask | null> => {
     let result: MountTask | null = null
     const run = async (): Promise<void> => {
+      writeEpoch++
       try {
         const response = await request()
         result = response.task
@@ -81,12 +96,7 @@ export const useMountStore = create<MountState>()((set, get) => {
         await get().load()
       }
     }
-    const promise = queue.then(run, run).then(() => result)
-    queue = promise.then(
-      () => undefined,
-      () => undefined
-    )
-    return promise
+    return enqueue(run).then(() => result)
   }
 
   return {
@@ -97,10 +107,25 @@ export const useMountStore = create<MountState>()((set, get) => {
     error: null,
 
     load: async () => {
+      const seq = ++loadSeq
+      const epoch = writeEpoch
+      const stale = () => {
+        if (seq === loadSeq && epoch === writeEpoch) {
+          return false
+        }
+        if (epoch !== writeEpoch) {
+          // 写操作在这次读的在途期间发生：丢弃落后快照，等队列排空回拉。
+          void queue.then(() => get().load())
+        }
+        return true
+      }
       try {
         const data = await callQuiet<{ tasks: MountTask[]; revision: number }>(
           "/api/mounts/tasks"
         )
+        if (stale()) {
+          return
+        }
         set({
           mounts: [...data.tasks].sort((a, b) =>
             sortKey(a).localeCompare(sortKey(b))
@@ -110,6 +135,9 @@ export const useMountStore = create<MountState>()((set, get) => {
           error: null,
         })
       } catch (cause) {
+        if (seq !== loadSeq || epoch !== writeEpoch) {
+          return
+        }
         set({
           loaded: true,
           error:
@@ -125,7 +153,8 @@ export const useMountStore = create<MountState>()((set, get) => {
         const data = await callQuiet<{ mounts: MountSnapshot[] }>("/api/mounts")
         set({ snapshots: data.mounts })
       } catch {
-        set({ snapshots: [] })
+        // 拉取失败不等于“全部未挂载”：保留上一份快照，避免瞬时故障显示
+        // 假的空状态。
       }
     },
 
@@ -150,18 +179,21 @@ export const useMountStore = create<MountState>()((set, get) => {
       )
     },
 
-    deleteMount: async (id) => {
-      try {
-        await call(
-          `/api/mounts/tasks/${encodeURIComponent(id)}?revision=${get().revision}`,
-          { method: "DELETE" }
-        )
-      } catch (error) {
+    deleteMount: (id) =>
+      // 与 commit 共用同一条串行队列，避免读到在途写操作之前的 revision。
+      enqueue(async () => {
+        writeEpoch++
+        try {
+          await call(
+            `/api/mounts/tasks/${encodeURIComponent(id)}?revision=${get().revision}`,
+            { method: "DELETE" }
+          )
+        } catch (cause) {
+          await get().load()
+          throw cause
+        }
         await get().load()
-        throw error
-      }
-      await get().load()
-    },
+      }),
 
     startMount: async (id) => {
       const snapshot = await call<MountSnapshot>(
@@ -202,6 +234,11 @@ export function subscribeMounts(): () => void {
       }
     },
     undefined,
-    () => void useMountStore.getState().loadSnapshots()
+    // 首次连接由上面的 loadSnapshots 负责；重连时回拉断连期间的变化。
+    (reconnected) => {
+      if (reconnected) {
+        void useMountStore.getState().loadSnapshots()
+      }
+    }
   )
 }

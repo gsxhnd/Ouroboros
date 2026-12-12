@@ -447,7 +447,7 @@ export function TaskDetailPage() {
                       variant="outline"
                       onClick={() => {
                         if (activeJob) {
-                          void stopJob(activeJob.id)
+                          void stopJob(activeJob.id).catch(() => undefined)
                         }
                       }}
                     >
@@ -485,7 +485,7 @@ export function TaskDetailPage() {
           {activeJob ? (
             <ActiveJobRow
               job={activeJob}
-              onStop={() => void stopJob(activeJob.id)}
+              onStop={() => void stopJob(activeJob.id).catch(() => undefined)}
             />
           ) : null}
 

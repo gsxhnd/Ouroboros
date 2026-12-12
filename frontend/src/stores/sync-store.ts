@@ -76,12 +76,28 @@ function upsertJob(list: JobSnapshot[], next: JobSnapshot): JobSnapshot[] {
 export const useSyncStore = create<SyncState>()((set, get) => {
   // 服务端按 revision 严格比较，写操作必须串行，否则连续提交会互相冲突。
   let queue: Promise<void> = Promise.resolve()
+  // 读请求的代数与写代数：load 发起时记录两者，返回时有任何更新的 load
+  // 或写操作发生就丢弃这份快照，避免旧快照把刚写入的数据覆盖回去。
+  let loadSeq = 0
+  let writeEpoch = 0
+
+  const enqueue = (run: () => Promise<void>): Promise<void> => {
+    const result = queue.then(run, run)
+    // queue 本身永不 reject：失败的结果只交给调用方，后续排队的任务与
+    // stale() 里的回拉不受影响（否则会产生无人处理的 rejection）。
+    queue = result.then(
+      () => undefined,
+      () => undefined
+    )
+    return result
+  }
 
   const commit = (
     request: () => Promise<{ task: SyncTask; revision?: number }>
   ): Promise<SyncTask | null> => {
     let result: SyncTask | null = null
     const run = async (): Promise<void> => {
+      writeEpoch++
       try {
         const response = await request()
         result = response.task
@@ -103,12 +119,7 @@ export const useSyncStore = create<SyncState>()((set, get) => {
         await get().load()
       }
     }
-    const promise = queue.then(run, run).then(() => result)
-    queue = promise.then(
-      () => undefined,
-      () => undefined
-    )
-    return promise
+    return enqueue(run).then(() => result)
   }
 
   return {
@@ -119,10 +130,26 @@ export const useSyncStore = create<SyncState>()((set, get) => {
     jobs: [],
 
     load: async () => {
+      const seq = ++loadSeq
+      const epoch = writeEpoch
+      // 读的在途期间发生了写操作：这份快照必然落后于刚写入的数据，丢弃；
+      // 但要等写队列排空后回拉一次，否则列表会停在写操作之前的旧状态。
+      const stale = () => {
+        if (seq === loadSeq && epoch === writeEpoch) {
+          return false
+        }
+        if (epoch !== writeEpoch) {
+          void queue.then(() => get().load())
+        }
+        return true
+      }
       try {
         const data = await callQuiet<{ tasks: SyncTask[]; revision: number }>(
           "/api/sync/tasks"
         )
+        if (stale()) {
+          return
+        }
         set({
           tasks: [...data.tasks].sort((a, b) => a.name.localeCompare(b.name)),
           revision: data.revision,
@@ -130,6 +157,9 @@ export const useSyncStore = create<SyncState>()((set, get) => {
           error: null,
         })
       } catch (cause) {
+        if (seq !== loadSeq || epoch !== writeEpoch) {
+          return
+        }
         set({
           loaded: true,
           error:
@@ -158,13 +188,22 @@ export const useSyncStore = create<SyncState>()((set, get) => {
       )
     },
 
-    deleteTask: async (id) => {
-      await call<{ revision: number }>(
-        `/api/sync/tasks/${encodeURIComponent(id)}?revision=${get().revision}`,
-        { method: "DELETE" }
-      )
-      await get().load()
-    },
+    deleteTask: (id) =>
+      // 与 commit 共用同一条串行队列：绕过队列直接 DELETE 会读到在途
+      // 写操作之前的 revision，必然 409；失败时回拉并把错误交还调用方。
+      enqueue(async () => {
+        writeEpoch++
+        try {
+          await call<{ revision: number }>(
+            `/api/sync/tasks/${encodeURIComponent(id)}?revision=${get().revision}`,
+            { method: "DELETE" }
+          )
+        } catch (cause) {
+          await get().load()
+          throw cause
+        }
+        await get().load()
+      }),
 
     runTask: async (id, options) => {
       const snapshot = await call<JobSnapshot>(
@@ -193,11 +232,27 @@ export const useSyncStore = create<SyncState>()((set, get) => {
         const data = await callQuiet<{ jobs: JobSnapshot[] }>("/api/sync/jobs")
         set({ jobs: data.jobs })
       } catch {
-        set({ jobs: [] })
+        // 拉取失败不等于“没有任务”：清空会让一次网络抖动把运行中的任务
+        // 从界面上抹掉，用户据此重复启动。保留上一份快照。
       }
     },
   }
 })
+
+// 终态事件常成批到达（调度器停掉 N 个任务时一次落定 N 个）：每个事件都
+// 触发一次 load/loadLatest 会放大与用户写操作的乱序窗口，也给服务端无谓
+// 压力。合并成一次延迟回拉。
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+function scheduleSnapshotRefresh() {
+  if (refreshTimer !== null) {
+    return
+  }
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null
+    void useRunsStore.getState().loadLatest()
+    void useSyncStore.getState().load()
+  }, 300)
+}
 
 /** 订阅同步任务的 SSE 事件，返回取消订阅函数。 */
 export function subscribeSyncJobs(): () => void {
@@ -215,14 +270,18 @@ export function subscribeSyncJobs(): () => void {
         // 同时回拉任务文档：last_result、单次计划触发后的 schedule/next_run
         // 都在服务端收尾时发生变化，不刷新会一直显示旧状态。
         if (TERMINAL_JOB_STATUSES.has(snapshot.status)) {
-          void useRunsStore.getState().loadLatest()
-          void useSyncStore.getState().load()
+          scheduleSnapshotRefresh()
         }
       } else {
         void useSyncStore.getState().loadJobs()
       }
     },
     undefined,
-    () => void useSyncStore.getState().loadJobs()
+    // 首次连接由上面的 loadJobs 负责；重连时补齐断连期间错过的终态。
+    (reconnected) => {
+      if (reconnected) {
+        void useSyncStore.getState().loadJobs()
+      }
+    }
   )
 }

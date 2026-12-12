@@ -273,7 +273,7 @@ export function SyncPage() {
             <ActiveJobRow
               key={job.id}
               job={job}
-              onStop={() => void stopJob(job.id)}
+              onStop={() => void stopJob(job.id).catch(() => undefined)}
             />
           ))}
         </Stagger>
@@ -418,7 +418,7 @@ export function SyncPage() {
           const task = resyncConfirm
           setResyncConfirm(null)
           if (task) {
-            void runTask(task.id, { resync: true })
+            void runTask(task.id, { resync: true }).catch(() => undefined)
           }
         }}
       />
