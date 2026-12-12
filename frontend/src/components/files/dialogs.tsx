@@ -57,7 +57,12 @@ function MkdirForm({
       toast.error(t("files.nameInvalid"))
       return
     }
-    await onCreate(trimmed)
+    try {
+      await onCreate(trimmed)
+    } catch {
+      // call() 已弹错误提示；保持对话框打开以便修正后重试。
+      return
+    }
     onDone()
   }
 

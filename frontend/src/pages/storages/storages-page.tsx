@@ -84,12 +84,16 @@ export function StoragesPage() {
       return
     }
     setDeleteTarget(null)
-    if (target.kind === "local") {
-      await deleteLocal(target.node.id)
-      toast.success(t("storage.localDeleted", { name: target.node.label }))
-    } else {
-      await deleteRemote(target.name)
-      toast.success(t("storage.remoteDeleted", { name: target.name }))
+    try {
+      if (target.kind === "local") {
+        await deleteLocal(target.node.id)
+        toast.success(t("storage.localDeleted", { name: target.node.label }))
+      } else {
+        await deleteRemote(target.name)
+        toast.success(t("storage.remoteDeleted", { name: target.name }))
+      }
+    } catch {
+      // call() 已经弹出错误提示；失败时不弹“已删除”。
     }
   }
 

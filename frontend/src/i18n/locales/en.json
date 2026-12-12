@@ -184,6 +184,7 @@
     "batchMoveTitle_one": "Move {{count}} item",
     "batchMoveTitle_other": "Move {{count}} items",
     "batchTargetHelp": "All selected items are placed under this target directory.",
+    "batchMoveWarning": "Moving deletes the source files.",
     "batchDeleteTitle": "Delete selected",
     "batchDeleteConfirm_one": "Delete {{count}} item; directories are removed with their contents.",
     "batchDeleteConfirm_other": "Delete {{count}} items; directories are removed with their contents.",

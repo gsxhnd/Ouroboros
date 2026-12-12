@@ -183,6 +183,9 @@ export function FilesPage() {
     total: number
   } | null>(null)
   const uploadAbortRef = useRef<AbortController | null>(null)
+  // 危险/长耗时提交的防重入开关：这些对话框在请求在途时保持打开，
+  // 按钮没有 disabled 状态，双击会发出两次 copy/move/purge/mkdir。
+  const actionRef = useRef(false)
   const uploadInputRef = useRef<HTMLInputElement>(null)
 
   // 家目录来自 /api/system/info（随 storage-store 一起加载），收藏的本地
@@ -207,7 +210,13 @@ export function FilesPage() {
     }
   }, [])
 
+  // 请求代数：切换 remote / 输入路径 / 刷新都会发起新的 list，只有最新
+  // 一代的响应可以写入状态。否则旧请求晚到会把旧目录的条目覆盖到新位置，
+  // 用户会对着错位的列表执行删除/移动。
+  const listSeqRef = useRef(0)
+
   const list = useCallback(async () => {
+    const seq = ++listSeqRef.current
     // 端点解析内联在回调里，依赖数组可被静态核对（fsKind / remoteName /
     // remotePath / localPath 全部直接引用）。
     const fs = fsKind === "remote" ? remoteName : localPath.trim()
@@ -221,15 +230,23 @@ export function FilesPage() {
     try {
       const query = new URLSearchParams({ fs, remote })
       const data = await callQuiet<FilesResponse>(`/api/files?${query}`)
+      if (seq !== listSeqRef.current) {
+        return
+      }
       setItems(data.items)
       setListFailed(false)
     } catch {
       // 逐字输入路径会短暂命中不存在的目录，这里不弹 toast；清空并标记
       // 失败，由列表内的重试入口提供反馈，避免刷屏。
+      if (seq !== listSeqRef.current) {
+        return
+      }
       setItems([])
       setListFailed(true)
     } finally {
-      setLoading(false)
+      if (seq === listSeqRef.current) {
+        setLoading(false)
+      }
     }
   }, [fsKind, remoteName, remotePath, localPath])
 
@@ -386,23 +403,34 @@ export function FilesPage() {
 
   // 删除是危险操作：先弹 ConfirmNameDialog 展示名称与影响（目录会连同
   // 内容一并 purge），确认后才发请求，与任务 / 存储的删除确认同一套路。
+  // 展示完整路径（source）而不只是文件名：同名文件、列表刷新前后都能核对。
+  const displayPath = (item: ListItem) => {
+    const relative = joinRemote(currentRemote(), itemPath(item))
+    return fsKind === "remote"
+      ? `${remoteName}:${relative}`
+      : joinPath(localPath.trim(), itemPath(item))
+  }
+
   const deleteWarning =
     deleteTarget === null
       ? ""
       : deleteTarget.is_dir
-        ? t("files.deleteDirConfirm", {
-            name: deleteTarget.name ?? deleteTarget.path ?? "",
-          })
-        : t("files.deleteFileConfirm", {
-            name: deleteTarget.name ?? deleteTarget.path ?? "",
-          })
+        ? t("files.deleteDirConfirm", { name: displayPath(deleteTarget) })
+        : t("files.deleteFileConfirm", { name: displayPath(deleteTarget) })
+
+  // 批量删除的落点目录：条目本身不逐个列出，但必须能看到删的是哪里。
+  const currentLocation =
+    fsKind === "remote"
+      ? `${remoteName}:${currentRemote() || "/"}`
+      : localPath.trim() || "/"
 
   const runDelete = async () => {
     const item = deleteTarget
     setDeleteTarget(null)
-    if (!item) {
+    if (!item || actionRef.current) {
       return
     }
+    actionRef.current = true
     const name = itemName(item)
     const params = new URLSearchParams({
       fs: currentFs(),
@@ -412,32 +440,44 @@ export function FilesPage() {
       params.set("purge", "true")
     }
     try {
-      await call(`/api/files?${params}`, { method: "DELETE" })
+      // purge 可能远超默认超时，且中断会在服务端留下半途的删除。
+      await call(`/api/files?${params}`, { method: "DELETE", timeoutMs: 0 })
       toast.success(t("files.deleted", { name }))
       await refreshAll()
     } catch {
       // call() has already shown the error toast.
+    } finally {
+      actionRef.current = false
     }
   }
 
   const mkdir = async (name: string) => {
-    await call("/api/files/mkdir", {
-      method: "POST",
-      body: {
-        fs: currentFs(),
-        remote: joinRemote(currentRemote(), name),
-      },
-    })
-    toast.success(t("files.created", { name }))
-    await refreshAll()
+    if (actionRef.current) {
+      return
+    }
+    actionRef.current = true
+    try {
+      await call("/api/files/mkdir", {
+        method: "POST",
+        body: {
+          fs: currentFs(),
+          remote: joinRemote(currentRemote(), name),
+        },
+      })
+      toast.success(t("files.created", { name }))
+      await refreshAll()
+    } finally {
+      actionRef.current = false
+    }
   }
 
   const deleteSelected = async () => {
     setBatchDeleteOpen(false)
     const targets = selectedItems.slice()
-    if (targets.length === 0) {
+    if (targets.length === 0 || actionRef.current) {
       return
     }
+    actionRef.current = true
     let failed = 0
     for (const item of targets) {
       const params = new URLSearchParams({
@@ -448,16 +488,20 @@ export function FilesPage() {
         params.set("purge", "true")
       }
       try {
-        await call(`/api/files?${params}`, { method: "DELETE" })
+        await call(`/api/files?${params}`, { method: "DELETE", timeoutMs: 0 })
       } catch {
         failed += 1
       }
     }
-    if (failed === 0) {
-      toast.success(t("files.batchDeleteDone", { count: targets.length }))
+    try {
+      if (failed === 0) {
+        toast.success(t("files.batchDeleteDone", { count: targets.length }))
+      }
+      clearSelection()
+      await refreshAll()
+    } finally {
+      actionRef.current = false
     }
-    clearSelection()
-    await refreshAll()
   }
 
   const submitBatchTransfer = async () => {
@@ -470,37 +514,47 @@ export function FilesPage() {
       toast.error(t("files.targetRequired"))
       return
     }
+    if (actionRef.current) {
+      return
+    }
+    actionRef.current = true
     let failed = 0
-    for (const item of state.items) {
-      const name = itemName(item)
-      const destination = parseTransferTarget(target, {
-        name,
-        isDir: Boolean(item.is_dir),
-      })
-      try {
-        await call(`/api/files/${state.kind}`, {
-          method: "POST",
-          body: {
-            src_fs: currentFs(),
-            src_remote:
-              joinRemote(currentRemote(), itemPath(item)) || undefined,
-            dst_fs: destination.fs,
-            dst_remote: destination.remote,
-            directory: Boolean(item.is_dir),
-          },
+    try {
+      for (const item of state.items) {
+        const name = itemName(item)
+        const destination = parseTransferTarget(target, {
+          name,
+          isDir: Boolean(item.is_dir),
         })
-      } catch {
-        failed += 1
+        try {
+          // 复制/移动可能远超默认超时，abort 会连带取消服务端的传输。
+          await call(`/api/files/${state.kind}`, {
+            method: "POST",
+            timeoutMs: 0,
+            body: {
+              src_fs: currentFs(),
+              src_remote:
+                joinRemote(currentRemote(), itemPath(item)) || undefined,
+              dst_fs: destination.fs,
+              dst_remote: destination.remote,
+              directory: Boolean(item.is_dir),
+            },
+          })
+        } catch {
+          failed += 1
+        }
       }
+      setBatchTransfer(null)
+      clearSelection()
+      if (failed === 0) {
+        toast.success(
+          t("files.batchTransferSubmitted", { count: state.items.length })
+        )
+      }
+      await refreshAll()
+    } finally {
+      actionRef.current = false
     }
-    setBatchTransfer(null)
-    clearSelection()
-    if (failed === 0) {
-      toast.success(
-        t("files.batchTransferSubmitted", { count: state.items.length })
-      )
-    }
-    await refreshAll()
   }
 
   const submitTransfer = async () => {
@@ -513,30 +567,42 @@ export function FilesPage() {
       toast.error(t("files.targetRequired"))
       return
     }
+    if (actionRef.current) {
+      return
+    }
+    actionRef.current = true
     const destination = parseTransferTarget(target, {
       name,
       isDir: Boolean(transfer.item.is_dir),
     })
-    await call(`/api/files/${transfer.kind}`, {
-      method: "POST",
-      body: {
-        src_fs: currentFs(),
-        src_remote:
-          joinRemote(currentRemote(), itemPath(transfer.item)) || undefined,
-        dst_fs: destination.fs,
-        dst_remote: destination.remote,
-        directory: Boolean(transfer.item.is_dir),
-      },
-    })
-    toast.success(
-      t("files.submitted", {
-        kind: transfer.kind === "copy" ? t("common.copy") : t("common.move"),
-        name,
-        target,
+    try {
+      // 复制/移动可能远超默认超时，abort 会连带取消服务端的传输。
+      await call(`/api/files/${transfer.kind}`, {
+        method: "POST",
+        timeoutMs: 0,
+        body: {
+          src_fs: currentFs(),
+          src_remote:
+            joinRemote(currentRemote(), itemPath(transfer.item)) || undefined,
+          dst_fs: destination.fs,
+          dst_remote: destination.remote,
+          directory: Boolean(transfer.item.is_dir),
+        },
       })
-    )
-    setTransfer(null)
-    await refreshAll()
+      toast.success(
+        t("files.submitted", {
+          kind: transfer.kind === "copy" ? t("common.copy") : t("common.move"),
+          name,
+          target,
+        })
+      )
+      setTransfer(null)
+      await refreshAll()
+    } catch {
+      // call() 已弹错误提示；保持对话框打开以便重试。
+    } finally {
+      actionRef.current = false
+    }
   }
 
   /** 重命名：把文件/目录移动到同目录下的新名字。 */
@@ -550,19 +616,31 @@ export function FilesPage() {
       toast.error(t("files.renameInvalid"))
       return
     }
-    await call("/api/files/move", {
-      method: "POST",
-      body: {
-        src_fs: currentFs(),
-        src_remote: joinRemote(currentRemote(), itemPath(rename.item)),
-        dst_fs: currentFs(),
-        dst_remote: joinRemote(currentRemote(), target),
-        directory: Boolean(rename.item.is_dir),
-      },
-    })
-    toast.success(t("files.renameDone", { name, target }))
-    setRename(null)
-    await refreshAll()
+    if (actionRef.current) {
+      return
+    }
+    actionRef.current = true
+    try {
+      // 重命名目录可能触发大范围移动，不设超时。
+      await call("/api/files/move", {
+        method: "POST",
+        timeoutMs: 0,
+        body: {
+          src_fs: currentFs(),
+          src_remote: joinRemote(currentRemote(), itemPath(rename.item)),
+          dst_fs: currentFs(),
+          dst_remote: joinRemote(currentRemote(), target),
+          directory: Boolean(rename.item.is_dir),
+        },
+      })
+      toast.success(t("files.renameDone", { name, target }))
+      setRename(null)
+      await refreshAll()
+    } catch {
+      // call() 已弹错误提示；保持对话框打开以便重试。
+    } finally {
+      actionRef.current = false
+    }
   }
 
   /** 上传选中的文件（可多选）：逐个发给后端，显示进度并支持中止。 */
@@ -1107,7 +1185,12 @@ export function FilesPage() {
         confirmLabel={t("common.delete")}
         onOpenChange={setBatchDeleteOpen}
         onConfirm={() => void deleteSelected()}
-      />
+      >
+        {/* 批量删除的落点目录（source），确认前核对删的是哪里。 */}
+        <p className="font-mono text-xs break-all text-muted-foreground">
+          {currentLocation}
+        </p>
+      </ConfirmNameDialog>
     </PageContainer>
   )
 }

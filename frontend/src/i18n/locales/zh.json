@@ -182,6 +182,7 @@
     "batchCopyTitle_other": "复制 {{count}} 项",
     "batchMoveTitle_other": "移动 {{count}} 项",
     "batchTargetHelp": "所有选中项都会放到这个目标目录下。",
+    "batchMoveWarning": "移动会把选中的源文件删除。",
     "batchDeleteTitle": "批量删除",
     "batchDeleteConfirm_other": "将删除 {{count}} 个项目；目录会连同其中的内容一起删除。",
     "selected_other": "已选 {{count}} 项",

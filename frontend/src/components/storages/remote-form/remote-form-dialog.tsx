@@ -76,12 +76,13 @@ export function RemoteFormDialog({
   const [query, setQuery] = useState("")
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [loadingForm, setLoadingForm] = useState(false)
+  // 提交在途标记：请求期间禁用保存按钮，双击不会重复 POST/PATCH remote。
+  const [submitting, setSubmitting] = useState(false)
 
-  const loadProviders = async () => {
+  const fetchProviders = async () => {
     const data = await call<{ providers: RemoteProvider[] }>(
       "/api/remotes/providers"
     )
-    setProviders(data.providers)
     return data.providers
   }
 
@@ -89,6 +90,9 @@ export function RemoteFormDialog({
     if (!open) {
       return
     }
+    // cancelled：快速“打开 A → 关闭 → 打开 B”时，A 的在途请求不能把
+    // 表单覆盖成 A 的参数，也不能在失败时把刚打开的 B 关掉。
+    let cancelled = false
     const run = async () => {
       setQuery("")
       setAdvancedOpen(false)
@@ -96,9 +100,13 @@ export function RemoteFormDialog({
         setLoadingForm(true)
         try {
           const [list, detail] = await Promise.all([
-            loadProviders(),
+            fetchProviders(),
             call<RemoteDetail>(`/api/remotes/${encodeURIComponent(editing)}`),
           ])
+          if (cancelled) {
+            return
+          }
+          setProviders(list)
           const provider = list.find((item) => item.name === detail.type)
           setForm({
             name: editing,
@@ -111,9 +119,13 @@ export function RemoteFormDialog({
             editing,
           })
         } catch {
-          onOpenChange(false)
+          if (!cancelled) {
+            onOpenChange(false)
+          }
         } finally {
-          setLoadingForm(false)
+          if (!cancelled) {
+            setLoadingForm(false)
+          }
         }
         return
       }
@@ -123,14 +135,24 @@ export function RemoteFormDialog({
       }
       setLoadingForm(true)
       try {
-        await loadProviders()
+        const list = await fetchProviders()
+        if (!cancelled) {
+          setProviders(list)
+        }
       } catch {
-        setProviders([])
+        if (!cancelled) {
+          setProviders([])
+        }
       } finally {
-        setLoadingForm(false)
+        if (!cancelled) {
+          setLoadingForm(false)
+        }
       }
     }
     void run()
+    return () => {
+      cancelled = true
+    }
     // 仅在打开或切换编辑目标时初始化表单：running 轮询与 onOpenChange
     // 变化不应触发重新加载，此处有意豁免依赖检查。
     // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
@@ -145,6 +167,9 @@ export function RemoteFormDialog({
   const advanced = shown.filter((option) => option.advanced)
 
   const submit = async () => {
+    if (submitting) {
+      return
+    }
     if (!selected && !form.editing) {
       toast.error(t("remotes.needType"))
       return
@@ -157,6 +182,20 @@ export function RemoteFormDialog({
     )
     if (!built.ok) {
       toast.error(t(`errors.${built.error}`, { name: built.name }))
+      return
+    }
+    setSubmitting(true)
+    try {
+      await submitRequest(built)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const submitRequest = async (
+    built: ReturnType<typeof parametersFromValues>
+  ) => {
+    if (!built.ok) {
       return
     }
     if (form.editing) {
@@ -322,7 +361,9 @@ export function RemoteFormDialog({
             {t("common.cancel")}
           </DialogClose>
           <Button
-            disabled={loadingForm || (!form.editing && !form.type)}
+            disabled={
+              loadingForm || submitting || (!form.editing && !form.type)
+            }
             onClick={() => void submit().catch(() => undefined)}
           >
             {t("common.save")}

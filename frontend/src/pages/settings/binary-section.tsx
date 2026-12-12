@@ -192,6 +192,9 @@ export function BinarySection() {
   }
 
   const selectCandidate = async (candidate: RcloneCandidate) => {
+    if (busy) {
+      return
+    }
     setBusy(true)
     try {
       await call("/api/rclone/select", {
@@ -212,6 +215,9 @@ export function BinarySection() {
   }
 
   const activateVersion = async (version: string) => {
+    if (busy) {
+      return
+    }
     setBusy(true)
     try {
       await call(
@@ -231,7 +237,7 @@ export function BinarySection() {
 
   const confirmDelete = async () => {
     const target = deleteTarget
-    if (!target?.version) {
+    if (!target?.version || busy) {
       return
     }
     setBusy(true)
@@ -254,6 +260,9 @@ export function BinarySection() {
     const version = downloadVersion.trim() || releases?.releases[0]?.version
     if (!version) {
       toast.error(t("settings.noVersions"))
+      return
+    }
+    if (busy) {
       return
     }
     setBusy(true)
