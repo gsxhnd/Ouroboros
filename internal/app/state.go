@@ -138,6 +138,11 @@ func (s *State) Close() {
 	if s.Mounts != nil {
 		s.Mounts.StopAll()
 	}
+	// 等进行中的任务轮询收尾，把结局写进历史后再关库（见 Quiesce）。
+	// rclone 此时还活着，收尾需要的 RC 读取照常完成。
+	if s.Jobs != nil {
+		s.Jobs.Quiesce(3 * time.Second)
+	}
 	if s.Rclone != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()

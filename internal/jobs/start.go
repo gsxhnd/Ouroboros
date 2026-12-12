@@ -60,8 +60,10 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 	done := make(chan struct{})
 	s.jobs[id] = &record{snapshot: snapshot, bwlimit: opts.BWLimit, limitBytes: limitBytes, limitDisplay: limitDisplay, done: done, dryRunLogPath: logPath, dryRunLogOffset: logOffset}
 	s.mu.Unlock()
-	s.emit(snapshot)
+	// 与收尾一致：先把 running 记录持久化（bbolt 执行历史），再广播 SSE——
+	// 订阅者收到 started 事件后立刻回拉历史时能读到这行，而不是空列表。
 	s.notifyStarted(snapshot)
+	s.emit(snapshot)
 	s.reapplyBwLimit()
 
 	body := buildJobBody(operation, source, target, opts, snapshot.ID)
@@ -86,6 +88,7 @@ func (s *Store) Start(taskID string, operation workspace.Operation, source, targ
 	}
 	go func() {
 		defer close(done)
+		defer core.Recover("jobs.poller")
 		s.pollUntilDone(id, taskID)
 	}()
 	return s.Get(id)

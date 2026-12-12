@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/gsxhnd/ourboros/internal/core"
@@ -31,6 +32,7 @@ func (s *Store) Stop(jobID string) (Snapshot, error) {
 		s.waitPollDone(done)
 		return snapshot, nil
 	}
+	previous := record.snapshot.Status
 	record.snapshot.Status = StatusCancelling
 	rcloneJobID := record.rcloneJobID
 	edgeID := record.snapshot.EdgeID
@@ -38,18 +40,53 @@ func (s *Store) Stop(jobID string) (Snapshot, error) {
 	s.mu.Unlock()
 	s.emit(cancelling)
 
+	// restore 把“正在取消”回退到原状态并把错误交还调用方：stop 没送达时
+	// 绝不能宣布 cancelled，否则 UI/历史记“已取消”而 rclone 仍在传输
+	// （幽灵任务），边锁被释放后同一任务还能重复启动。
+	restore := func(cause error) (Snapshot, error) {
+		s.mu.Lock()
+		var restored Snapshot
+		if current, ok := s.jobs[jobID]; ok {
+			if current.snapshot.Status == StatusCancelling {
+				current.snapshot.Status = previous
+			}
+			restored = current.snapshot
+		}
+		s.mu.Unlock()
+		if restored.EdgeID != "" {
+			s.emit(restored)
+		}
+		return Snapshot{}, cause
+	}
+
 	// rcloneJobID 可能还没落账（Start 的应答仍在路上）；给一个短暂的窗口。
 	if rcloneJobID == nil {
 		rcloneJobID = s.awaitJobID(jobID, time.Second)
 	}
 	if rcloneJobID != nil {
-		_, _ = s.rc.CallInternal(s.ctx, "job/stop", map[string]any{"jobid": *rcloneJobID})
+		stop := func() error {
+			_, err := s.rc.CallInternal(s.ctx, "job/stop", map[string]any{"jobid": *rcloneJobID})
+			return err
+		}
+		if err := stop(); err != nil {
+			return restore(err)
+		}
 		// 等 poller 观察 rclone 真正结束后再收尾，而不是立刻宣布 cancelled：
 		// 这期间传输可能仍在跑，边锁也必须保持。
 		if snapshot, terminal := s.waitForTerminal(jobID, cancelWait); terminal {
 			s.waitPollDone(done)
 			return snapshot, nil
 		}
+		// rclone 收下了 stop 但没收尾（慢远端、大 purge）：补发一次 stop
+		// 再等一轮，尽量不让“已取消但传输仍在跑”的任务落到兜底路径。
+		if err := stop(); err != nil {
+			return restore(err)
+		}
+		if snapshot, terminal := s.waitForTerminal(jobID, cancelWait); terminal {
+			s.waitPollDone(done)
+			return snapshot, nil
+		}
+		slog.Warn("job did not confirm stop before cancel timeout; marking cancelled", "job_id", jobID)
 	}
 	message := "job cancelled"
 	snapshot, err := s.finish(jobID, edgeID, StatusCancelled, &message, nil, nil)

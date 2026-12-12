@@ -47,11 +47,50 @@ type Store struct {
 	onStart StartFunc
 	// onFinish 在任务以终态收尾后被调用，把结果交给调用方持久化。可为 nil。
 	onFinish FinishFunc
+	// bwMu 串行化“计算目标限速 + 下发 RC 调用”这对操作：rclone 的限速是
+	// 进程全局的，计算与调用分开加锁会让两个并发 reapply 的网络完成顺序
+	// 与记账顺序不一致，之后 desired == applied 命中便不再纠正。
+	bwMu sync.Mutex
 	// appliedBwLimit 记录当前已应用到 rclone 的限速值，避免重复下发相同设置。
 	appliedBwLimit string
+	// appliedOK 为 false 时表示上一次下发失败（或尚未下发过），
+	// appliedBwLimit 不可信，需要重新计算。
+	appliedOK bool
 	// dryRunActive 保证同一时间只跑一个预演：预演清单从共享 rclone 日志
 	// 的偏移窗口读取，并发预演的变更会互相串台。
 	dryRunActive bool
+}
+
+// Quiesce 等待仍在收尾的 poller 退出（最多 timeout）。关停时先让它们把
+// 任务结局写进工作区与历史，再关闭 bbolt，否则并发的 onFinish 会以
+// ErrDatabaseNotOpen 失败，运行记录只能在下次启动时被改写成 interrupted。
+func (s *Store) Quiesce(timeout time.Duration) {
+	s.mu.Lock()
+	dones := make([]<-chan struct{}, 0, len(s.jobs))
+	for _, record := range s.jobs {
+		if record.done != nil {
+			dones = append(dones, record.done)
+		}
+	}
+	s.mu.Unlock()
+	if len(dones) == 0 {
+		return
+	}
+	deadline := time.After(timeout)
+	for _, done := range dones {
+		select {
+		case <-done:
+		case <-deadline:
+			return
+		case <-s.ctx.Done():
+			// ctx 已取消：poller 会自行退出，最多再等一轮。
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+			}
+			return
+		}
+	}
 }
 
 // StartFunc receives a job's initial snapshot (status running) before the

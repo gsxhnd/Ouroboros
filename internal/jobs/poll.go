@@ -6,6 +6,15 @@ import (
 
 const pollInterval = 500 * time.Millisecond
 
+// jobIDGrace 是等待 rclone 为任务分配 jobid 的上限：正常情况下 jobid 随
+// Start 的应答返回，一直拿不到说明上游行为异常，不设上限会让 poller
+// 永远轮询、边锁与 dryRunActive 永久卡死。
+const jobIDGrace = 2 * time.Minute
+
+// statusGrace 是 job/status 连续失败的容忍窗口：rclone 还在、状态却一直
+// 查不到时，超过窗口按失败收尾，避免无限轮询。
+const statusGrace = 2 * time.Minute
+
 // maxDryRunLogEntries 限制预演变更列表的条数：rclone 每个分组只保留最近
 // 约 100 条已完成条目，这里与它对齐，避免快照与执行历史被超长清单撑大。
 const maxDryRunLogEntries = 100
@@ -14,6 +23,8 @@ const maxDryRunLogEntries = 100
 // publishing progress on every pass and handing the final snapshot to the
 // onFinish callback.
 func (s *Store) pollUntilDone(jobID, edgeID string) {
+	started := time.Now()
+	var statusLostAt time.Time
 	for {
 		select {
 		case <-s.ctx.Done():
@@ -34,10 +45,29 @@ func (s *Store) pollUntilDone(jobID, edgeID string) {
 			return
 		}
 
-		observed, unavailable := s.observe(jobID, rcloneJobID)
+		observed, unavailable, statusOK := s.observe(jobID, rcloneJobID)
 		if unavailable {
 			s.expire(jobID, edgeID)
 			return
+		}
+		// 兜底超时：拿不到 jobid 或 job/status 持续失败时按失败收尾，
+		// 否则 poller 与边锁会无限期占用该任务。
+		if rcloneJobID == nil && time.Since(started) > jobIDGrace {
+			message := "rclone did not assign a job id"
+			_, _ = s.finish(jobID, edgeID, StatusFailed, &message, nil, nil)
+			return
+		}
+		if statusOK {
+			statusLostAt = time.Time{}
+		} else {
+			if statusLostAt.IsZero() {
+				statusLostAt = time.Now()
+			}
+			if time.Since(statusLostAt) > statusGrace {
+				message := "job status is unavailable from rclone"
+				_, _ = s.finish(jobID, edgeID, StatusFailed, &message, nil, nil)
+				return
+			}
 		}
 		if !s.publishProgress(jobID, rcloneJobID, observed.progress) {
 			return
@@ -60,8 +90,9 @@ type observation struct {
 
 // observe asks rclone for the job's grouped stats and, once rclone has
 // assigned the job an ID, its status. unavailable reports that rclone went
-// away during the check.
-func (s *Store) observe(jobID string, rcloneJobID *int64) (observed observation, unavailable bool) {
+// away during the check; statusOK reports whether the job/status query
+// succeeded (trivially true before a jobid exists).
+func (s *Store) observe(jobID string, rcloneJobID *int64) (observed observation, unavailable bool, statusOK bool) {
 	if stats, err := s.rc.CallInternal(s.ctx, "core/stats", map[string]any{"group": jobID, "short": true}); err == nil && stats.OK() {
 		observed.progress = parseStats(stats.Body)
 		if message, ok := stats.Body["lastError"].(string); ok {
@@ -69,11 +100,11 @@ func (s *Store) observe(jobID string, rcloneJobID *int64) (observed observation,
 		}
 	}
 	if rcloneJobID == nil {
-		return observed, false
+		return observed, false, true
 	}
 	response, err := s.rc.CallInternal(s.ctx, "job/status", map[string]any{"jobid": *rcloneJobID})
 	if err != nil || !response.OK() {
-		return observed, !s.rc.Status().Running
+		return observed, !s.rc.Status().Running, false
 	}
 	observed.finished, _ = response.Body["finished"].(bool)
 	observed.success, _ = response.Body["success"].(bool)
@@ -83,7 +114,7 @@ func (s *Store) observe(jobID string, rcloneJobID *int64) (observed observation,
 	if raw, ok := response.Body["progress"].(map[string]any); ok {
 		mergeProgress(&observed.progress, raw)
 	}
-	return observed, false
+	return observed, false, true
 }
 
 // expire ends a job whose rclone process disappeared.

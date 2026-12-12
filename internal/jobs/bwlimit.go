@@ -7,8 +7,16 @@ import (
 )
 
 // reapplyBwLimit 计算当前所有运行中任务的限速最小值并应用到共享 rclone 进程。
-// 没有带限速的任务时恢复为不限速。网络调用放在锁外，失败只记录日志。
+// 没有带限速的任务时恢复为不限速。
+//
+// 计算与 RC 调用整体持有 bwMu：两个并发 reapply 若各自记账后在锁外交错
+// 完成网络调用，rclone 的真实限速会与 appliedBwLimit 记录不一致，且之后
+// desired == applied 命中直接 return，永远不会纠正。并发的 reapply 会在这
+// 里排队，后者总是基于前一次落地后的最新状态重新计算。
 func (s *Store) reapplyBwLimit() {
+	s.bwMu.Lock()
+	defer s.bwMu.Unlock()
+
 	s.mu.Lock()
 	if s.rc == nil {
 		s.mu.Unlock()
@@ -24,11 +32,10 @@ func (s *Store) reapplyBwLimit() {
 		}
 	}
 	desired := minBwLimit(active)
-	if desired == s.appliedBwLimit {
+	if desired == s.appliedBwLimit && s.appliedOK {
 		s.mu.Unlock()
 		return
 	}
-	s.appliedBwLimit = desired
 	rc := s.rc
 	s.mu.Unlock()
 
@@ -38,7 +45,17 @@ func (s *Store) reapplyBwLimit() {
 	}
 	if _, err := rc.CallInternal(s.ctx, "core/bwlimit", map[string]any{"rate": rate}); err != nil {
 		slog.Warn("failed to apply bandwidth limit", "rate", rate, "err", err)
+		// 下发失败就不记账：appliedOK=false 让下一次 reapply 重试，
+		// 避免记录值与 rclone 真实状态永久分叉。
+		s.mu.Lock()
+		s.appliedOK = false
+		s.mu.Unlock()
+		return
 	}
+	s.mu.Lock()
+	s.appliedBwLimit = desired
+	s.appliedOK = true
+	s.mu.Unlock()
 }
 
 // minBwLimit 返回多个限速值中最小的一个（按字节数比较），空列表返回 ""。
