@@ -35,7 +35,11 @@ type mountInstance struct {
 }
 
 type Supervisor struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// opMu 串行化同一个挂载的 Start/Stop：没有它，Stop 可能落在 Start 的
+	// Starting 窗口里（此时 spawn 还是 nil），被当成“没有进程可停”直接
+	// 返回成功，随后 Start 继续完成，用户的停止请求就被静默吞掉。
+	opMu   sync.Mutex
 	items  map[string]*mountInstance
 	events *events.Bus
 	rc     *rclone.Supervisor
@@ -99,6 +103,8 @@ func (s *Supervisor) IsActive(edgeID string) bool {
 }
 
 func (s *Supervisor) Start(edgeID string) (Snapshot, error) {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	doc := s.ws.Get()
 	edge := doc.Edge(edgeID)
 	if edge == nil {
@@ -169,7 +175,7 @@ func (s *Supervisor) Start(edgeID string) (Snapshot, error) {
 	mounted.Status = StatusMounted
 	s.store(edgeID, mounted, spawned)
 	s.emit(mounted)
-	go s.watch(edgeID)
+	core.Go("mounts.watch", func() { s.watch(edgeID) })
 	return mounted, nil
 }
 
@@ -208,6 +214,8 @@ func waitRunning(spawned *rclone.SpawnedMount, grace, step time.Duration) bool {
 }
 
 func (s *Supervisor) Stop(edgeID string) (Snapshot, error) {
+	s.opMu.Lock()
+	defer s.opMu.Unlock()
 	s.mu.Lock()
 	item, ok := s.items[edgeID]
 	if !ok {
@@ -239,7 +247,9 @@ func (s *Supervisor) StopAll() {
 	s.mu.Lock()
 	active := make([]string, 0, len(s.items))
 	for edgeID, item := range s.items {
-		if item.spawn != nil {
+		// Starting 也要停：此时 spawn 尚未写入，但 Start 持有 opMu，
+		// 这里的 Stop 会排在它后面，等进程落地后立即停掉。
+		if item.spawn != nil || item.snapshot.Status == StatusStarting || item.snapshot.Status == StatusMounted {
 			active = append(active, edgeID)
 		}
 	}

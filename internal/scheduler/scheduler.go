@@ -30,10 +30,22 @@ func Run(ctx context.Context, ws *workspace.Store, jobStore *jobs.Store) {
 }
 
 func tick(ws *workspace.Store, jobStore *jobs.Store) error {
+	// 先取边清单，再对每个边重新读取最新文档求值：整轮共用一份快照会在
+	// 用户并发编辑时按旧状态启动刚被禁用的任务，或用旧计划覆盖刚写入的
+	// next_run（SetNextRun 写的是当前文档，但求值依据来自轮次开头的快照）。
 	doc := ws.Get()
-	var errs []error
+	edgeIDs := make([]string, 0, len(doc.Edges))
 	for _, edge := range doc.Edges {
-		if edge.Kind != workspace.EdgeSync || edge.Sync == nil {
+		if edge.Kind == workspace.EdgeSync && edge.Sync != nil {
+			edgeIDs = append(edgeIDs, edge.ID)
+		}
+	}
+	var errs []error
+	for _, id := range edgeIDs {
+		doc := ws.Get()
+		edge := doc.Edge(id)
+		if edge == nil || edge.Sync == nil {
+			// 求值间隙任务被删除：跳过本轮。
 			continue
 		}
 		// 双向同步（bisync）必须先手动完成一次 resync 初始化，否则计划任务
@@ -66,7 +78,7 @@ func tick(ws *workspace.Store, jobStore *jobs.Store) error {
 		}
 		if err := runDue(ws, jobStore, unit); err != nil {
 			// 一个坏掉的单元（例如无效的 cron 表达式）不应阻塞同一轮里其他单元的求值。
-			errs = append(errs, fmt.Errorf("edge %s: %w", edge.ID, err))
+			errs = append(errs, fmt.Errorf("edge %s: %w", id, err))
 		}
 	}
 	return errors.Join(errs...)
