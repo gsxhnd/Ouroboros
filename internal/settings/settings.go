@@ -94,6 +94,12 @@ type Store struct {
 }
 
 func LoadOrCreate(path string) (*Store, error) {
+	// 同一数据目录的第二个实例在这里就失败（见 persist.AcquireLock）。
+	if _, err := persist.AcquireLock(path + ".lock"); err != nil {
+		return nil, core.Conflict("settings are locked by another Ourboros instance: " + path)
+	}
+	// 启动时顺手清掉上次崩溃遗留的写入临时文件。
+	persist.CleanupStaleTmp(filepath.Dir(path))
 	var doc Document
 	if _, err := os.Stat(path); err == nil {
 		loaded, err := load(path)
@@ -121,35 +127,78 @@ func (s *Store) Get() Document {
 func (s *Store) Patch(patch Patch) (Document, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// 先在副本上改、落盘成功后才替换内存文档：先改内存后落盘会在写失败
+	// 时让内存与磁盘分叉，重启后设置凭空回滚。
+	next := s.doc
 	if patch.RcloneSource != nil {
-		s.doc.RcloneSource = *patch.RcloneSource
+		next.RcloneSource = *patch.RcloneSource
 	}
 	if patch.RcloneBin.Set {
-		s.doc.RcloneBin = patch.RcloneBin.Value
+		next.RcloneBin = patch.RcloneBin.Value
 	}
 	if patch.RcloneConfig.Set {
-		s.doc.RcloneConfig = patch.RcloneConfig.Value
+		next.RcloneConfig = patch.RcloneConfig.Value
 	}
 	if patch.RcloneRCURL.Set {
-		s.doc.RcloneRCURL = patch.RcloneRCURL.Value
+		next.RcloneRCURL = patch.RcloneRCURL.Value
 	}
 	if patch.AutoStart != nil {
-		s.doc.AutoStart = *patch.AutoStart
+		next.AutoStart = *patch.AutoStart
 	}
 	if patch.WorkspacePath.Set {
-		s.doc.WorkspacePath = patch.WorkspacePath.Value
+		if err := s.checkWorkspacePath(patch.WorkspacePath.Value); err != nil {
+			return Document{}, err
+		}
+		next.WorkspacePath = patch.WorkspacePath.Value
 	}
 	if patch.Notifications != nil {
 		if err := ValidateNotifyConfig(*patch.Notifications); err != nil {
 			return Document{}, err
 		}
-		s.doc.Notifications = *patch.Notifications
+		next.Notifications = *patch.Notifications
 	}
-	s.doc.UpdatedAt = time.Now().UTC()
-	if err := persist.AtomicWriteJSON(s.path, s.doc); err != nil {
+	next.UpdatedAt = time.Now().UTC()
+	if err := persist.AtomicWriteJSON(s.path, next); err != nil {
 		return Document{}, err
 	}
+	s.doc = next
 	return s.doc, nil
+}
+
+// checkWorkspacePath 在持久化之前拦住会让服务下次起不来的路径：
+// 空值（恢复默认）直接放行；其余要求不含越界段、父目录可创建且目标可写。
+// 工作区路径只在启动时读取（见 app.New），这里校验的是“重启后能加载”。
+func (s *Store) checkWorkspacePath(value *string) error {
+	if value == nil || *value == "" {
+		return nil
+	}
+	raw := *value
+	if strings.ContainsRune(raw, 0) {
+		return core.InvalidRequest("workspace path contains a NUL byte")
+	}
+	clean := filepath.Clean(raw)
+	if !filepath.IsAbs(clean) && (clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator))) {
+		return core.InvalidRequest("workspace path may not escape the data directory: " + raw)
+	}
+	resolved := clean
+	if !filepath.IsAbs(resolved) {
+		resolved = filepath.Join(filepath.Dir(s.path), resolved)
+	}
+	if info, err := os.Stat(resolved); err == nil && info.IsDir() {
+		return core.InvalidRequest("workspace path points at a directory: " + resolved)
+	}
+	dir := filepath.Dir(resolved)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return core.InvalidRequest("workspace path is not creatable: " + resolved)
+	}
+	probe, err := os.CreateTemp(dir, ".ourboros-probe-*")
+	if err != nil {
+		return core.InvalidRequest("workspace path is not writable: " + resolved)
+	}
+	name := probe.Name()
+	_ = probe.Close()
+	_ = os.Remove(name)
+	return nil
 }
 
 func load(path string) (Document, error) {

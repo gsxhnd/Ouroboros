@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -18,6 +19,13 @@ type Store struct {
 }
 
 func LoadOrCreate(path, home string) (*Store, error) {
+	// 同一数据目录的第二个实例在这里就失败：两个进程会用各自的整份文档
+	// 互相覆盖（见 persist.AcquireLock）。
+	if _, err := persist.AcquireLock(path + ".lock"); err != nil {
+		return nil, core.Conflict("workspace is locked by another Ourboros instance: " + path)
+	}
+	// 启动时顺手清掉上次崩溃遗留的写入临时文件。
+	persist.CleanupStaleTmp(filepath.Dir(path))
 	var doc Document
 	if _, err := os.Stat(path); err == nil {
 		loaded, err := load(path)
@@ -50,10 +58,14 @@ func (s *Store) Get() Document {
 	return cloneDoc(s.doc)
 }
 
+// 以下内部写遵循与 mutate 相同的顺序：先在副本上改、落盘成功后才替换
+// 内存文档。先改内存后落盘会在写失败（磁盘满、NFS 抖动）时让内存与磁盘
+// 分叉——API 读到“已保存”的假象，重启即消失。
 func (s *Store) RecordJobResult(runID string, result LastResult, nextRun *time.Time) (Document, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if edge := s.doc.Edge(runID); edge != nil && edge.Sync != nil {
+	next := cloneDoc(s.doc)
+	if edge := next.Edge(runID); edge != nil && edge.Sync != nil {
 		edge.Sync.LastResult = &result
 		if nextRun != nil {
 			edge.Sync.NextRun = nextRun
@@ -61,24 +73,30 @@ func (s *Store) RecordJobResult(runID string, result LastResult, nextRun *time.T
 	} else {
 		return cloneDoc(s.doc), nil
 	}
-	s.doc.Revision++
-	s.doc.UpdatedAt = time.Now().UTC()
-	if err := persist.AtomicWriteJSON(s.path, s.doc); err != nil {
+	next.Revision++
+	next.UpdatedAt = time.Now().UTC()
+	if err := persist.AtomicWriteJSON(s.path, next); err != nil {
 		return Document{}, err
 	}
+	s.doc = next
 	return cloneDoc(s.doc), nil
 }
 
 func (s *Store) SetNextRun(runID string, nextRun *time.Time) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if edge := s.doc.Edge(runID); edge != nil && edge.Sync != nil {
+	next := cloneDoc(s.doc)
+	if edge := next.Edge(runID); edge != nil && edge.Sync != nil {
 		edge.Sync.NextRun = nextRun
 	} else {
 		return nil
 	}
-	s.doc.UpdatedAt = time.Now().UTC()
-	return persist.AtomicWriteJSON(s.path, s.doc)
+	next.UpdatedAt = time.Now().UTC()
+	if err := persist.AtomicWriteJSON(s.path, next); err != nil {
+		return err
+	}
+	s.doc = next
+	return nil
 }
 
 // DisableSchedule 停用一个同步计划的调度并清掉 next_run：单次计划触发后
@@ -86,14 +104,19 @@ func (s *Store) SetNextRun(runID string, nextRun *time.Time) error {
 func (s *Store) DisableSchedule(runID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if edge := s.doc.Edge(runID); edge != nil && edge.Sync != nil {
+	next := cloneDoc(s.doc)
+	if edge := next.Edge(runID); edge != nil && edge.Sync != nil {
 		edge.Sync.Schedule.Enabled = false
 		edge.Sync.NextRun = nil
 	} else {
 		return nil
 	}
-	s.doc.UpdatedAt = time.Now().UTC()
-	return persist.AtomicWriteJSON(s.path, s.doc)
+	next.UpdatedAt = time.Now().UTC()
+	if err := persist.AtomicWriteJSON(s.path, next); err != nil {
+		return err
+	}
+	s.doc = next
+	return nil
 }
 
 func (s *Store) mutate(expected uint64, remotes []string, remotesKnown bool, mutate func(*Document) error) (Document, error) {

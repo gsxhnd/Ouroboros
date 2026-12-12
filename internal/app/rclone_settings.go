@@ -75,12 +75,17 @@ func (s *State) UseRcloneBinary(source settings.SourceKind, path *string) error 
 	if path != nil {
 		bin = *path
 	}
-	s.Rclone.UpdateSettings(func(out *rclone.Settings) { out.Bin = bin })
-	_, err := s.Settings.Patch(settings.Patch{
+	// 先持久化再切运行态（UpdateSettings 是纯内存操作、不会失败）：反过来
+	// 的话落盘失败（磁盘满、只读）会留下“运行中已切换、settings.json 没变”
+	// 的分叉，重启后静默回退到旧二进制。
+	if _, err := s.Settings.Patch(settings.Patch{
 		RcloneSource: &source,
 		RcloneBin:    settings.Nullable[string]{Set: true, Value: path},
-	})
-	return err
+	}); err != nil {
+		return err
+	}
+	s.Rclone.UpdateSettings(func(out *rclone.Settings) { out.Bin = bin })
+	return nil
 }
 
 // CheckSettingsPatch rejects a settings patch that touches a field pinned by a
