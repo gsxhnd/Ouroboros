@@ -1,6 +1,9 @@
 package events
 
-import "sync"
+import (
+	"log/slog"
+	"sync"
+)
 
 // Names of the events published on the Bus. The web UI subscribes to the
 // matching SSE streams, so renaming one is an API change.
@@ -33,6 +36,10 @@ func (b *Bus) Publish(name string, payload any) {
 		select {
 		case ch <- ev:
 		default:
+			// 订阅者跟不上（慢 SSE 客户端）：丢弃这一条保持发布不阻塞。
+			// 缓冲已放大到 1024，且 SSE 侧有写超时会断开僵死客户端，
+			// 这里只留一条调试线索。
+			slog.Debug("event dropped for slow subscriber", "event", name)
 		}
 	}
 }
@@ -42,7 +49,7 @@ func (b *Bus) Subscribe() (<-chan Event, func()) {
 	defer b.mu.Unlock()
 	b.next++
 	id := b.next
-	ch := make(chan Event, 256)
+	ch := make(chan Event, 1024)
 	b.subs[id] = ch
 	return ch, func() {
 		b.mu.Lock()
