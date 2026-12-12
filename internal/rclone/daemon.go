@@ -1,10 +1,9 @@
 package rclone
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
-	"io"
+	"errors"
 	"log/slog"
 	"net"
 	"os"
@@ -34,6 +33,31 @@ func generateAuth() (Auth, error) {
 }
 
 func spawnDaemon(ctx context.Context, settings Settings, client *Client) (*spawnedDaemon, error) {
+	// 端口是先监听再关闭、交给 rclone 重新绑定的（见 pickLocalPort），中间
+	// 的窗口里端口可能被本机其他进程抢走导致启动失败。这类失败是快速且
+	// 确定的，换一个端口重试即可；二进制缺失、ctx 取消等不重试。
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		spawned, err := spawnDaemonOnce(ctx, settings, client)
+		if err == nil {
+			return spawned, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil || !retryableSpawn(err) {
+			return nil, err
+		}
+		slog.Warn("rclone rcd startup failed, retrying with a new port", "attempt", attempt+1, "err", err)
+	}
+	return nil, lastErr
+}
+
+// retryableSpawn 只对“rclone 起了但立刻退出”的快速失败重试；就绪超时
+// （可能等了数秒）与二进制缺失重试没有意义。
+func retryableSpawn(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "exited before it became ready")
+}
+
+func spawnDaemonOnce(ctx context.Context, settings Settings, client *Client) (*spawnedDaemon, error) {
 	port, err := pickLocalPort()
 	if err != nil {
 		return nil, err
@@ -65,15 +89,12 @@ func spawnDaemon(ctx context.Context, settings Settings, client *Client) (*spawn
 			"--log-level", "NOTICE",
 		)
 	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, core.IO(err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, core.IO(err)
-	}
 	slog.Info("starting rclone rcd", "bin", settings.Bin, "rc_addr", rcAddr)
+	// writer 而非管道：Wait 关闭管道会与读取 goroutine 竞争丢掉尾部输出；
+	// 这里同时保留一份给启动失败时的错误详情。
+	stderr := newLineSink(func(line string) { slog.Debug(line, "target", "rclone.stderr") })
+	cmd.Stderr = stderr
+	cmd.Stdout = newLineSink(func(line string) { slog.Debug(line, "target", "rclone.stdout") })
 	child, err := startCommand(cmd)
 	if err != nil {
 		if isNotFound(err) {
@@ -81,10 +102,23 @@ func spawnDaemon(ctx context.Context, settings Settings, client *Client) (*spawn
 		}
 		return nil, core.IO(err)
 	}
-	go drainLines(stdout, "rclone.stdout")
-	go drainLines(stderr, "rclone.stderr")
 	if err := waitUntilReady(ctx, client, rcURL, &auth, child.exited); err != nil {
 		child.kill()
+		// 启动失败的真实原因（端口被占、坏 flag、权限）在 rclone 的 stderr
+		// 里；只返回通用错误会让用户无从下手。
+		if detail := strings.TrimSpace(stderr.Drain()); detail != "" {
+			slog.Error("rclone rcd failed to start", "detail", detail)
+			// 保留原来的错误类型（就绪超时仍是503类），只把原因补进消息。
+			var coreErr *core.Error
+			if errors.As(err, &coreErr) {
+				err = &core.Error{
+					Kind:    coreErr.Kind,
+					Message: coreErr.Message + ": " + detail,
+					Err:     coreErr.Err,
+					Details: coreErr.Details,
+				}
+			}
+		}
 		return nil, err
 	}
 	return &spawnedDaemon{child: child, rcURL: rcURL, auth: auth}, nil
@@ -108,7 +142,13 @@ func pickLocalPort() (string, error) {
 // (bad flags, port clash) fails fast instead of waiting out the full timeout.
 func waitUntilReady(ctx context.Context, client *Client, rcURL string, auth *Auth, exited func() bool) error {
 	for i := 0; i < 50; i++ {
-		if _, err := client.Version(ctx, rcURL, auth); err == nil {
+		// 单次探测自带短超时：端点“接受 TCP 但从不响应”（端口被黑洞
+		// 服务抢占、附着模式填了挂死的 RC URL）时也能按轮推进，而不是
+		// 让每次 Version 吃满调用方的长超时，把就绪轮询放大到分钟级。
+		attempt, cancel := context.WithTimeout(ctx, 2*time.Second)
+		_, err := client.Version(attempt, rcURL, auth)
+		cancel()
+		if err == nil {
 			return nil
 		}
 		if exited != nil && exited() {
@@ -121,14 +161,6 @@ func waitUntilReady(ctx context.Context, client *Client, rcURL string, auth *Aut
 		}
 	}
 	return core.ReadyTimeout()
-}
-
-func drainLines(r io.Reader, target string) {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		slog.Debug(scanner.Text(), "target", target)
-	}
 }
 
 // randomToken returns n characters drawn from an alphanumeric alphabet using

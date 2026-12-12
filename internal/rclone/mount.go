@@ -1,8 +1,6 @@
 package rclone
 
 import (
-	"bufio"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -16,7 +14,7 @@ import (
 
 type SpawnedMount struct {
 	Child  *childProc
-	Stderr chan string
+	Stderr *lineSink
 }
 
 // mountInvocation picks the rclone mount frontend for the current platform.
@@ -74,15 +72,12 @@ func SpawnMount(settings Settings, source paths.Locator, mountPoint string, extr
 	}
 	args := mountArgs(settings, source, mountPoint, extra, runtime.GOOS)
 	cmd := exec.Command(settings.Bin, args...)
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, core.IO(err)
-	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, core.IO(err)
-	}
 	slog.Info("starting rclone mount", "bin", settings.Bin, "command", args[0], "source", source.Display(), "mount_point", mountPoint)
+	// 直接挂 writer 而不是管道：Wait 关闭管道与读取 goroutine 的竞争会
+	// 丢掉进程退出前的最后几行 stderr（见 lineSink 注释）。
+	stderr := newLineSink(func(line string) { slog.Debug(line, "target", "rclone.mount") })
+	cmd.Stderr = stderr
+	cmd.Stdout = newLineSink(func(line string) { slog.Debug(line, "target", "rclone.mount") })
 	child, err := startCommand(cmd)
 	if err != nil {
 		if isNotFound(err) {
@@ -90,24 +85,7 @@ func SpawnMount(settings Settings, source paths.Locator, mountPoint string, extr
 		}
 		return nil, core.IO(err)
 	}
-	lines := make(chan string, 64)
-	go collectLines(stderr, lines)
-	go drainLines(stdout, "rclone.mount")
-	return &SpawnedMount{Child: child, Stderr: lines}, nil
-}
-
-func collectLines(r io.Reader, dst chan string) {
-	defer close(dst)
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-	for scanner.Scan() {
-		line := scanner.Text()
-		slog.Debug(line, "target", "rclone.mount")
-		select {
-		case dst <- line:
-		default:
-		}
-	}
+	return &SpawnedMount{Child: child, Stderr: stderr}, nil
 }
 
 func (s *SpawnedMount) Exited() bool {
@@ -143,19 +121,8 @@ func (s *SpawnedMount) ExitCode() *int {
 	return s.Child.exitCode()
 }
 
-// DrainStderr returns every line currently buffered on ch, joined by newlines,
-// without blocking.
-func DrainStderr(ch chan string) string {
-	var lines []string
-	for {
-		select {
-		case line, ok := <-ch:
-			if !ok {
-				return strings.Join(lines, "\n")
-			}
-			lines = append(lines, line)
-		default:
-			return strings.Join(lines, "\n")
-		}
-	}
+// DrainStderr returns every line the mount process has written so far,
+// joined by newlines, without blocking.
+func DrainStderr(sink *lineSink) string {
+	return sink.Drain()
 }
