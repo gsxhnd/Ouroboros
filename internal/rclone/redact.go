@@ -14,7 +14,7 @@ func redactAuth(message string, auth *Auth) string {
 func redactSecrets(input string, secrets ...string) string {
 	redacted := input
 	for _, secret := range secrets {
-		if len(secret) >= 4 {
+		if len(secret) > 0 {
 			redacted = strings.ReplaceAll(redacted, secret, "***")
 		}
 	}

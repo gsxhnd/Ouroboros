@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"io"
+	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/http"
@@ -116,7 +117,11 @@ func (a *api) filesDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.FormatInt(stream.Size, 10))
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = io.Copy(w, stream.Body)
+	if _, err := io.Copy(w, stream.Body); err != nil && r.Context().Err() == nil {
+		// 头已经按上游 Content-Length 发出：客户端只能靠字节数不足检测失败，
+		// 服务端必须留下痕迹，否则 remote 掉线/凭据过期时无从排障。
+		slog.Warn("file download stream failed", "err", err)
+	}
 }
 
 func (a *api) filesDelete(w http.ResponseWriter, r *http.Request) {

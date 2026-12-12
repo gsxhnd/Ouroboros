@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 
 	"github.com/gsxhnd/ourboros/internal/core"
@@ -35,7 +36,14 @@ func (s *Remotes) List(ctx context.Context) ([]RemoteInfo, error) {
 		return nil, err
 	}
 	types := map[string]string{}
-	if dump, dumpErr := s.state.Rclone.CallInternal(ctx, "config/dump", map[string]any{}); dumpErr == nil && dump.OK() {
+	dump, dumpErr := s.state.Rclone.CallInternal(ctx, "config/dump", map[string]any{})
+	switch {
+	case dumpErr != nil:
+		// 失败静默降级会让列表里的 type 全部变空且无迹可查。
+		slog.Warn("could not read remote types", "err", dumpErr)
+	case !dump.OK():
+		slog.Warn("config/dump returned an error", "status", dump.Status)
+	default:
 		types = rclone.RemoteTypes(dump.Body)
 	}
 	items := make([]RemoteInfo, 0, len(remotes))
@@ -57,6 +65,10 @@ func (s *Remotes) Providers(ctx context.Context) ([]rclone.Provider, error) {
 }
 
 func (s *Remotes) Get(ctx context.Context, name string) (RemoteDetail, error) {
+	// 与 Update/Delete 一致：先过名字校验，避免把任意字符串透传给 RC。
+	if !validRemoteName(name) {
+		return RemoteDetail{}, invalidRequest("invalid remote name: " + name)
+	}
 	response, err := s.state.Rclone.CallInternal(ctx, "config/get", map[string]any{"name": name})
 	if err != nil {
 		return RemoteDetail{}, err
@@ -66,7 +78,10 @@ func (s *Remotes) Get(ctx context.Context, name string) (RemoteDetail, error) {
 	}
 	typeName, _ := response.Body["type"].(string)
 	parameters := map[string]any{}
-	if providers, err := s.Providers(ctx); err == nil {
+	if providers, err := s.Providers(ctx); err != nil {
+		// provider 拉取失败会让配置项整体消失：留一条日志，别无痕迹。
+		slog.Warn("could not load providers for remote parameters", "remote", name, "err", err)
+	} else {
 		parameters = rclone.PublicParameters(providers, typeName, response.Body)
 	}
 	return RemoteDetail{Name: name, Type: typeName, Parameters: parameters}, nil

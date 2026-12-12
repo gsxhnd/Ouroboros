@@ -3,6 +3,7 @@ package rclone
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,6 +102,11 @@ func ManagedBinaryPath(versionsDir, version string) string {
 func scanManaged(ctx context.Context, managedDir string) []Candidate {
 	entries, err := os.ReadDir(managedDir)
 	if err != nil {
+		// 目录不可读（权限、被删）时静默返回空列表会让托管版本在 UI 上
+		// 凭空消失且无迹可查。
+		if !os.IsNotExist(err) {
+			slog.Warn("could not scan managed rclone versions", "dir", managedDir, "err", err)
+		}
 		return nil
 	}
 	var found []Candidate

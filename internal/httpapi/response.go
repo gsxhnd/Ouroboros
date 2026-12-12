@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/gsxhnd/ourboros/internal/core"
@@ -33,7 +34,10 @@ func writeError(w http.ResponseWriter, err error) {
 		writeAPIError(w, status, code, coreErr.Error(), details)
 		return
 	}
-	writeAPIError(w, http.StatusInternalServerError, "internal", err.Error(), map[string]any{})
+	// 未包装成 core.Error 的错误（新增代码漏包一层）可能带服务器路径或
+	// 内部细节：记进日志，回给浏览器的只有通用文案与可诊断的 code。
+	slog.Error("unmapped internal error", "err", err)
+	writeAPIError(w, http.StatusInternalServerError, "internal", "internal server error", map[string]any{})
 }
 
 func writeAPIError(w http.ResponseWriter, status int, code, message string, details any) {
