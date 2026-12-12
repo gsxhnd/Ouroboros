@@ -1,11 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { useReducedMotion } from "motion/react"
-import {
-  usePanelRef,
-  type Layout,
-  type PanelSize,
-} from "react-resizable-panels"
+import { usePanelRef, type PanelSize } from "react-resizable-panels"
 
 import { AppHeader } from "@/layouts/app-header"
 import { MobileSidebar } from "@/layouts/mobile-sidebar"
@@ -23,11 +19,12 @@ import { useMediaQuery } from "@/lib/use-media-query"
 /**
  * 应用外壳布局：顶栏横跨窗口全宽；下方左侧是侧边栏、右侧是路由主区，
  * 两者在同一个可拖宽面板组里。折叠只把侧栏收到图标宽度，主区不卸载，
- * 避免切折叠时丢掉页面状态。展开宽度记在 localStorage。移动端不渲染
- * 常驻侧栏，由顶栏开关唤出抽屉（MobileSidebar）。
+ * 避免切折叠时丢掉页面状态。折叠状态与展开宽度都记在 localStorage，
+ * 刷新后用 defaultSize 恢复。不持久化面板组的百分比布局：折叠时它会被
+ * 库同步写成图标轨宽度，展开时的写回又晚于这次写入，刷新后侧栏就总
+ * 落在折叠位置。移动端不渲染常驻侧栏，由顶栏开关唤出抽屉（MobileSidebar）。
  */
 const SIDEBAR_STORAGE_KEY = "ourboros.sidebar"
-const SIDEBAR_LAYOUT_KEY = "ourboros.sidebar-layout"
 const SIDEBAR_WIDTH_KEY = "ourboros.sidebar-width"
 const SIDEBAR_DEFAULT_WIDTH = 232
 /** 图标轨宽度：20px 图标 + 两侧留白，再窄图标就顶到边了。 */
@@ -41,15 +38,6 @@ function readCollapsed() {
     return localStorage.getItem(SIDEBAR_STORAGE_KEY) === "collapsed"
   } catch {
     return false
-  }
-}
-
-function readSidebarLayout(): Layout | undefined {
-  try {
-    const raw = localStorage.getItem(SIDEBAR_LAYOUT_KEY)
-    return raw ? (JSON.parse(raw) as Layout) : undefined
-  } catch {
-    return undefined
   }
 }
 
@@ -105,18 +93,15 @@ export function AppShell() {
   const reducedMotion = useReducedMotion()
   const sidebarRef = usePanelRef()
   const groupRef = useRef<HTMLDivElement>(null)
-  const collapsedRef = useRef(readCollapsed())
-  const expandedWidth = useRef(readExpandedWidth())
+  const [shellStart] = useState(() => ({
+    collapsed: readCollapsed(),
+    width: readExpandedWidth(),
+  }))
+  const collapsedRef = useRef(shellStart.collapsed)
+  const expandedWidth = useRef(shellStart.width)
   const animateTimer = useRef<number | null>(null)
   // 折叠动画的中间宽度不能写回「展开宽度」，否则松手后会记成 160。
   const suspendWidthSave = useRef(false)
-  const [shellStart] = useState(() => {
-    const collapsed = readCollapsed()
-    return {
-      collapsed,
-      layout: collapsed ? undefined : readSidebarLayout(),
-    }
-  })
   const [collapsed, setCollapsed] = useState(shellStart.collapsed)
   const [drawerRequested, setDrawerRequested] = useState(false)
   const [animateSidebar, setAnimateSidebar] = useState(false)
@@ -232,15 +217,7 @@ export function AppShell() {
         <ResizablePanelGroup
           orientation="horizontal"
           elementRef={groupRef}
-          defaultLayout={shellStart.layout}
           data-shell-animate={animateSidebar ? "" : undefined}
-          onLayoutChanged={(layout) => {
-            // 折叠宽度不写回展开布局，否则下次展开会回到图标轨。
-            if (collapsedRef.current) {
-              return
-            }
-            writeStorage(SIDEBAR_LAYOUT_KEY, JSON.stringify(layout))
-          }}
         >
           <ResizablePanel
             id="sidebar"
@@ -248,9 +225,7 @@ export function AppShell() {
             collapsible
             collapsedSize={SIDEBAR_COLLAPSED_WIDTH}
             defaultSize={
-              shellStart.collapsed
-                ? SIDEBAR_COLLAPSED_WIDTH
-                : SIDEBAR_DEFAULT_WIDTH
+              shellStart.collapsed ? SIDEBAR_COLLAPSED_WIDTH : shellStart.width
             }
             minSize={160}
             maxSize={420}
