@@ -75,6 +75,17 @@ func (a *api) rcloneDownloadStart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, snapshot)
 }
 
+// rcloneDownloadGet 返回单个下载的最新快照。SSE 只推增量事件：连接前
+// 已经落定的终态事件客户端收不到，重连后的 onOpen 靠这个端点补齐。
+func (a *api) rcloneDownloadGet(w http.ResponseWriter, r *http.Request) {
+	snapshot, err := a.svc.Rclone.Download(r.PathValue("id"))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, snapshot)
+}
+
 func (a *api) rcloneDownloadEvents(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	streamEvents(w, r, a.svc.Events(), func(ev events.Event) bool {

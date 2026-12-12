@@ -56,10 +56,23 @@ func (m *DownloadManager) Start(ctx context.Context, version, versionsDir string
 	taskCtx, cancel := context.WithCancel(ctx)
 	snapshot := DownloadSnapshot{ID: id, Version: version, Status: DownloadQueued}
 	m.mu.Lock()
+	// 同一版本并发下载会同时 O_TRUNC 同一个 .part/最终路径，交错写入得到
+	// 损坏的二进制；一个任务校验失败时的清理还会删掉另一个正在用的文件。
+	for _, task := range m.tasks {
+		if task.snapshot.Version == version && !task.snapshot.Status.Terminal() {
+			m.mu.Unlock()
+			cancel()
+			return DownloadSnapshot{}, core.Conflict("a download for rclone " + version + " is already in progress")
+		}
+	}
 	m.tasks = append(m.tasks, &downloadTask{snapshot: snapshot, cancel: cancel})
 	m.mu.Unlock()
 
-	go func() {
+	core.Go("rclone.download", func() {
+		// 终态后保留一段窗口（SSE 断线重连的 onOpen 会回拉快照），随后
+		// 从表里移除并释放 context：否则 tasks 只增不减，长期运行的实例
+		// 的列表扫描会无限变长。
+		defer time.AfterFunc(downloadRetention, func() { m.remove(id) })
 		err := m.run(taskCtx, id, version, versionsDir, onProgress)
 		if err != nil && taskCtx.Err() == nil {
 			message := err.Error()
@@ -71,7 +84,7 @@ func (m *DownloadManager) Start(ctx context.Context, version, versionsDir string
 				onProgress(current)
 			}
 		}
-	}()
+	})
 	return snapshot, nil
 }
 
@@ -93,6 +106,23 @@ func (m *DownloadManager) Cancel(id string) (DownloadSnapshot, error) {
 		return task.snapshot, nil
 	}
 	return DownloadSnapshot{}, core.NotFound("download " + id)
+}
+
+// downloadRetention 是终态下载在表里保留的时长，覆盖一次断线重连后的
+// 快照回拉（见 binary-section 的 onOpen）。
+const downloadRetention = 2 * time.Minute
+
+// remove 释放一个已到终态的下载：取消其 context 并从表里删除。
+func (m *DownloadManager) remove(id string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, task := range m.tasks {
+		if task.snapshot.ID == id {
+			task.cancel()
+			m.tasks = append(m.tasks[:i], m.tasks[i+1:]...)
+			return
+		}
+	}
 }
 
 func (m *DownloadManager) update(id string, mutate func(*DownloadSnapshot)) {
@@ -213,17 +243,26 @@ func (m *DownloadManager) install(ctx context.Context, archive []byte, version, 
 		return core.IO(err)
 	}
 	dest := ManagedBinaryPath(versionsDir, version)
-	if err := extractRcloneBinary(archive, dest); err != nil {
+	// 先解压到 .part、校验通过后再 rename 到最终路径：直接写最终路径
+	// （O_TRUNC）在解压失败时会留下半截可执行文件，甚至毁掉一个原本
+	// 可用的已装版本。
+	tmp := dest + ".part"
+	if err := extractRcloneBinary(archive, tmp); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
-	candidate := inspect(ctx, dest, SourceManaged, true)
+	candidate := inspect(ctx, tmp, SourceManaged, true)
 	if !candidate.Valid {
-		_ = os.Remove(dest)
+		_ = os.Remove(tmp)
 		message := "downloaded rclone failed version check"
 		if candidate.Error != nil {
 			message = *candidate.Error
 		}
 		return core.InvalidRequest(message)
+	}
+	if err := os.Rename(tmp, dest); err != nil {
+		_ = os.Remove(tmp)
+		return core.IO(err)
 	}
 	return nil
 }
@@ -245,6 +284,17 @@ type Release struct {
 }
 
 type DownloadStatus string
+
+// Terminal reports whether the status is final; terminal downloads keep
+// their snapshot for downloadRetention before being dropped from the table.
+func (s DownloadStatus) Terminal() bool {
+	switch s {
+	case DownloadCompleted, DownloadFailed, DownloadCancelled:
+		return true
+	default:
+		return false
+	}
+}
 
 const (
 	DownloadQueued      DownloadStatus = "queued"

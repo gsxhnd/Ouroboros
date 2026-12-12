@@ -22,6 +22,7 @@ func Handler(svcs *service.Services, webDir string) http.Handler {
 	mux.HandleFunc("POST /api/rclone/select", api.rcloneSelect)
 	mux.HandleFunc("GET /api/rclone/releases", api.rcloneReleases)
 	mux.HandleFunc("POST /api/rclone/downloads", api.rcloneDownloadStart)
+	mux.HandleFunc("GET /api/rclone/downloads/{id}", api.rcloneDownloadGet)
 	mux.HandleFunc("GET /api/rclone/downloads/{id}/events", api.rcloneDownloadEvents)
 	mux.HandleFunc("POST /api/rclone/downloads/{id}/cancel", api.rcloneDownloadCancel)
 	mux.HandleFunc("POST /api/rclone/versions/{version}/activate", api.rcloneActivate)

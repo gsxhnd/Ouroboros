@@ -60,11 +60,15 @@ func (s *RcloneRuntime) Select(selection RcloneSelection) (rclone.Status, error)
 			return rclone.Status{}, err
 		}
 		path = rclone.ManagedBinaryPath(s.state.VersionsDir(), version)
-	default:
+	case rclone.SourceSystem, rclone.SourceCustom:
 		if selection.Path == nil || *selection.Path == "" {
 			return rclone.Status{}, invalidRequest("source requires an executable path")
 		}
 		path = *selection.Path
+	default:
+		// 未知来源会被 default 分支当成自定义路径原样持久化，settings.json
+		// 里从此带上一个非法的 rclone_source。
+		return rclone.Status{}, invalidRequest("unknown rclone source: " + string(selection.Source))
 	}
 	if _, err := os.Stat(path); err != nil {
 		return rclone.Status{}, core.BinaryNotFound(path)
@@ -95,6 +99,11 @@ func (s *RcloneRuntime) DownloadStart(version string) (rclone.DownloadSnapshot, 
 
 func (s *RcloneRuntime) DownloadCancel(id string) (rclone.DownloadSnapshot, error) {
 	return s.state.Downloads.Cancel(id)
+}
+
+// Download 返回一个下载的最新快照（含已终态的，见 downloadRetention）。
+func (s *RcloneRuntime) Download(id string) (rclone.DownloadSnapshot, error) {
+	return s.state.Downloads.Snapshot(id)
 }
 
 func (s *RcloneRuntime) Activate(version string) (rclone.Status, error) {
