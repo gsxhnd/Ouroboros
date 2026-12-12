@@ -16,17 +16,15 @@ import (
 )
 
 type Client struct {
+	// http 刻意不设整体超时（Timeout=0）：RC 调用可能是长时间的同步操作
+	// （大文件复制、目录同步、purge、大目录 list），任何固定上限都会在
+	// 确定的时间点掐断它们。取消依赖调用方的 context——HTTP 请求 ctx、
+	// 浏览器断开或关停信号。快速探测（Version）在内部自行加短超时。
 	http *http.Client
-	// upload 用于流式上传：没有整体超时，取消依赖请求的 context，避免
-	// 大文件上传被共享客户端的 120 秒上限截断。
-	upload *http.Client
 }
 
 func NewClient() *Client {
-	return &Client{
-		http:   &http.Client{Timeout: 120 * time.Second},
-		upload: &http.Client{},
-	}
+	return &Client{http: &http.Client{}}
 }
 
 func (c *Client) Call(ctx context.Context, rcURL string, auth *Auth, command string, body any) (Response, error) {
@@ -70,8 +68,8 @@ func (c *Client) Call(ctx context.Context, rcURL string, auth *Auth, command str
 // operations/uploadfile. RC parameters (fs, remote, ...) travel in the URL
 // query because rclone treats every multipart part of the body as a file. The
 // request body is streamed through an io.Pipe so nothing is buffered in
-// memory; the upload client therefore has no overall timeout — the caller's
-// context governs cancellation.
+// memory; the client has no overall timeout — the caller's context governs
+// cancellation.
 func (c *Client) CallUpload(ctx context.Context, rcURL string, auth *Auth, command string, params map[string]string, fileName string, content io.Reader) (Response, error) {
 	if err := ValidateCommand(command); err != nil {
 		return Response{}, err
@@ -88,6 +86,12 @@ func (c *Client) CallUpload(ctx context.Context, rcURL string, auth *Auth, comma
 
 	pr, pw := io.Pipe()
 	writer := multipart.NewWriter(pw)
+	// 先建请求再起写入 goroutine：顺序反过来时 NewRequest 失败的错误路径
+	// 会留下一个永远阻塞在 io.Copy 上的 goroutine（pr 没人关闭）。
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), pr)
+	if err != nil {
+		return Response{}, core.Transport(redactAuth(err.Error(), auth))
+	}
 	go func() {
 		part, err := writer.CreateFormFile("file", fileName)
 		if err == nil {
@@ -99,16 +103,12 @@ func (c *Client) CallUpload(ctx context.Context, rcURL string, auth *Auth, comma
 		// 关闭管道：成功时 EOF，失败时把错误传给读端的请求体。
 		_ = pw.CloseWithError(err)
 	}()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), pr)
-	if err != nil {
-		return Response{}, core.Transport(redactAuth(err.Error(), auth))
-	}
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("User-Agent", "ourboros/"+version.Display())
 	if auth != nil {
 		req.SetBasicAuth(auth.User, auth.Pass)
 	}
-	res, err := c.upload.Do(req)
+	res, err := c.http.Do(req)
 	if err != nil {
 		return Response{}, core.Transport(redactAuth(err.Error(), auth))
 	}
@@ -128,7 +128,11 @@ func (c *Client) CallUpload(ctx context.Context, rcURL string, auth *Auth, comma
 	return Response{Status: res.StatusCode, Body: parsed}, nil
 }
 
+// Version 是快速探测：内部加短超时，避免挂死的 RC 端点把就绪轮询或
+// 状态检查拖到无限长（调用方 ctx 更早取消时以它为准）。
 func (c *Client) Version(ctx context.Context, rcURL string, auth *Auth) (VersionInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	res, err := c.Call(ctx, rcURL, auth, "core/version", map[string]any{})
 	if err != nil {
 		return VersionInfo{}, err
