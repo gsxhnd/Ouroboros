@@ -1,4 +1,4 @@
-import { lazy, useEffect } from "react"
+import { lazy, useEffect, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import {
   BrowserRouter,
@@ -6,6 +6,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useNavigate,
 } from "react-router"
 
 import { AppShell } from "@/layouts/app-shell"
@@ -102,15 +103,55 @@ function DocumentTitle() {
 }
 
 /**
+ * 路由内的错误边界：resetKey 用当前路径，出错后导航即可复位；兜底界面
+ * 自带“回到首页”，因为出错时整个 Routes 已被替换、侧边栏不可用。
+ */
+function RoutedErrorBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { t } = useTranslation()
+  return (
+    <ErrorBoundary
+      resetKey={pathname}
+      fallback={
+        <div className="flex min-h-svh flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="max-w-md text-sm text-pretty text-muted-foreground">
+            {t("errors.pageLoadFailed")}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              className="rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm transition-colors hover:bg-input/50"
+              onClick={() => navigate("/", { replace: true })}
+            >
+              {t("nav.overview")}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border border-input bg-transparent px-3 py-1.5 text-sm transition-colors hover:bg-input/50"
+              onClick={() => window.location.reload()}
+            >
+              {t("common.refresh")}
+            </button>
+          </div>
+        </div>
+      }
+    >
+      {children}
+    </ErrorBoundary>
+  )
+}
+
+/**
  * 路由即视图：侧边栏分组与命令面板共用 app/nav.ts 中的路径。
  * 页面全部懒加载，chunk 加载期间的占位在 AppShell 的 Outlet 处。
  * `/` 重定向到概览；设置页内部分为六个子路由。
  */
 export function App() {
   return (
-    <ErrorBoundary>
-      <BrowserRouter>
-        <DocumentTitle />
+    <BrowserRouter>
+      <DocumentTitle />
+      <RoutedErrorBoundary>
         <Routes>
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/overview" replace />} />
@@ -133,8 +174,8 @@ export function App() {
             <Route path="*" element={<Navigate to="/overview" replace />} />
           </Route>
         </Routes>
-      </BrowserRouter>
+      </RoutedErrorBoundary>
       <TokenGate />
-    </ErrorBoundary>
+    </BrowserRouter>
   )
 }
