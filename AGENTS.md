@@ -19,6 +19,10 @@ Toolchain is Go 1.26 and Node 26 (`mise.toml`). CI pins Go 1.26 and Node 22.22 â
 - Format Go with `gofmt -w cmd internal`; format web with `npm run format`.
 - TypeScript is `verbatimModuleSyntax` + `erasableSyntaxOnly`: use `import type` and avoid enums/namespaces/parameter properties, which cannot be stripped at runtime.
 
+## Frontend UI verification
+
+- Frontend changes are verified by screenshot, not just by typecheck/lint/build/tests. With the app running (`dekit up`, or the API + `cd frontend && npm run dev`), capture screenshots of each affected page/state and present them to the user. The user manually confirms the UI is correct; never report a visual change as verified on your own.
+
 ## Layout
 
 - `cmd/ourboros`: entrypoint (`server`, `version`). `internal/cli`: flags/env and `AssertBindHost`. `internal/serve`: startup wiring. `internal/app`: `State` composition plus job-result/history/notification wiring.
