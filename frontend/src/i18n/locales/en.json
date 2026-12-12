@@ -712,6 +712,7 @@
   "errors": {
     "network": "Cannot reach the Ourboros service. Make sure it is still running.",
     "networkFallback": "Network error",
+    "timeout": "Request timed out",
     "requestFailed": "Request failed",
     "loadFailed": "Failed to load",
     "realtimeDisconnected": "Realtime connection lost",

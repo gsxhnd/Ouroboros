@@ -18,14 +18,23 @@ function handleUnauthorized(status: number): boolean {
 /** 执行一次 API 调用，成功时返回解析后的 JSON，失败时弹 toast 并抛出错误。 */
 export async function call<T = unknown>(
   path: string,
-  options: { method?: HttpMethod; body?: unknown } = {}
+  options: { method?: HttpMethod; body?: unknown; timeoutMs?: number } = {}
 ): Promise<T> {
   const method = options.method ?? "GET"
   const body = options.body === undefined ? "" : JSON.stringify(options.body)
-  const response = await sendApiRequest({ method, path, body })
+  const response = await sendApiRequest({
+    method,
+    path,
+    body,
+    timeoutMs: options.timeoutMs,
+  })
   if (response.status === 0) {
-    toast.error(i18n.t("errors.network"))
-    throw new Error(i18n.t("errors.network"))
+    const message =
+      response.statusText === i18n.t("errors.timeout")
+        ? i18n.t("errors.timeout")
+        : i18n.t("errors.network")
+    toast.error(message)
+    throw new Error(message)
   }
   if (!response.ok) {
     if (handleUnauthorized(response.status)) {
@@ -35,17 +44,22 @@ export async function call<T = unknown>(
     toast.error(message)
     throw new Error(message)
   }
-  return response.json as T
+  return parseBody<T>(response)
 }
 
 /** 执行调用但不弹错误 toast，让调用方自己决定如何展示。 */
 export async function callQuiet<T = unknown>(
   path: string,
-  options: { method?: HttpMethod; body?: unknown } = {}
+  options: { method?: HttpMethod; body?: unknown; timeoutMs?: number } = {}
 ): Promise<T> {
   const method = options.method ?? "GET"
   const body = options.body === undefined ? "" : JSON.stringify(options.body)
-  const response = await sendApiRequest({ method, path, body })
+  const response = await sendApiRequest({
+    method,
+    path,
+    body,
+    timeoutMs: options.timeoutMs,
+  })
   if (!response.ok || response.status === 0) {
     if (response.status !== 0) {
       handleUnauthorized(response.status)
@@ -53,6 +67,19 @@ export async function callQuiet<T = unknown>(
     throw new Error(
       response.status === 0 ? response.statusText : errorMessage(response.json)
     )
+  }
+  return parseBody<T>(response)
+}
+
+/**
+ * 成功响应体的兜底：2xx 但不是合法 JSON（代理层吐了纯文本、网关插了
+ * 错误页）时抛出可展示的错误，而不是把 null 当数据返回，让调用方在
+ * `data.tasks` 上炸出 "Cannot read properties of null"。
+ * 空响应体保持原语义（返回 null），兼容无内容的 200。
+ */
+function parseBody<T>(response: { json: unknown | null; bodyText: string }): T {
+  if (response.json === null && response.bodyText.trim() !== "") {
+    throw new Error(i18n.t("errors.requestFailed"))
   }
   return response.json as T
 }

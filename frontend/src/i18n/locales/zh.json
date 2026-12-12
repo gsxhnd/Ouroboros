@@ -698,6 +698,7 @@
   "errors": {
     "network": "无法连接到 Ourboros 服务，请确认它仍在运行。",
     "networkFallback": "网络错误",
+    "timeout": "请求超时",
     "requestFailed": "请求失败",
     "loadFailed": "加载失败",
     "realtimeDisconnected": "实时连接已断开",

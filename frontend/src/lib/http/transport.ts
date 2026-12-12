@@ -15,11 +15,21 @@ export type ApiResult = {
 
 const METHODS_WITH_BODY = new Set<HttpMethod>(["POST", "PUT", "PATCH"])
 
+/**
+ * 默认请求超时：没有它，对端不回包时 promise 永远不 settle，调用方的
+ * busy/pending 状态与 sync-store 的串行写队列会被单个卡死请求冻结。
+ * 长时间的文件传输类调用（复制/移动/purge）传 timeoutMs: 0 显式关闭——
+ * 中途 abort 会连带取消服务端正在跑的 rclone 操作。
+ */
+const DEFAULT_TIMEOUT_MS = 120_000
+
 export async function sendApiRequest(options: {
   method: HttpMethod
   path: string
   body: string
   signal?: AbortSignal
+  /** 毫秒；0 表示不设超时。 */
+  timeoutMs?: number
 }): Promise<ApiResult> {
   const started = performance.now()
   const headers = new Headers()
@@ -27,11 +37,16 @@ export async function sendApiRequest(options: {
   // 这个头不会被设置。
   const token = getAuthToken()
   if (token) {
-    headers.set("Authorization", `Bearer ${token}`)
+    headers.set(`Authorization`, `Bearer ${token}`)
   }
+  // 调用方自带 signal（如 API playground 的手动中止）时完全交由它控制。
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const signal =
+    options.signal ??
+    (timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined)
   const init: RequestInit = {
     method: options.method,
-    signal: options.signal,
+    signal,
     credentials: "same-origin",
     headers,
   }
@@ -56,7 +71,11 @@ export async function sendApiRequest(options: {
     }
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : i18n.t("errors.networkFallback")
+      error instanceof DOMException && error.name === "TimeoutError"
+        ? i18n.t("errors.timeout")
+        : error instanceof Error && error.message
+          ? error.message
+          : i18n.t("errors.networkFallback")
     return {
       ok: false,
       status: 0,
