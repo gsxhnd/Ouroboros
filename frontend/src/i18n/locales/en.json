@@ -53,7 +53,8 @@
     "description": "This server is exposed beyond localhost and requires an access token. It is configured with --auth-token or the OURBOROS_TOKEN environment variable.",
     "tokenLabel": "Token",
     "placeholder": "Paste the access token",
-    "submit": "Connect"
+    "submit": "Connect",
+    "storageFailed": "Could not save the token: browser storage is unavailable."
   },
   "shell": {
     "startRclone": "Start rclone",

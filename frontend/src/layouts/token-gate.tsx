@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 import { KeyRoundIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -54,8 +55,13 @@ export function TokenGate() {
   }
 
   const submit = () => {
-    if (token.trim()) {
+    if (!token.trim()) {
+      return
+    }
+    try {
       saveAuthToken(token)
+    } catch {
+      toast.error(t("auth.storageFailed"))
     }
   }
 
